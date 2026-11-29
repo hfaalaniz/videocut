@@ -42,10 +42,27 @@ Cada etapa = commit (y push cuando haya remoto).
   - Pruebas con videos de muestra que ffmpeg genera al vuelo. La prueba clave:
     los paquetes de video de la salida son **idénticos bit a bit** a un tramo
     continuo de los del original.
-- [ ] **E2 — Ventana y reproductor:** WebView2 con el reproductor, la línea de
-  tiempo con los keyframes marcados, las marcas I/O, los campos de inicio y fin,
-  el avance cuadro por cuadro y la previsualización del tramo en bucle.
-  "Empezar de nuevo". Copia liviana para los formatos que Chromium no lee.
+- [ ] **E2 — Ventana y reproductor** (plan aprobado el 29/11/2026). C# mínimo
+  (menú, WebView2, barra de estado, diálogos; todo en `MainForm.Designer.cs`);
+  la edición en HTML (`wwwroot/`); mensajes JSON con clases fijas. El video se
+  sirve como archivo local con un host virtual de WebView2.
+  - [x] **E2.1 — Abrir y reproducir** (29/11/2026; al abrir un video de otra
+    carpeta se recarga la página, porque WebView2 aplica el mapeo en la
+    navegación siguiente): `VideoCut.App`; abrir por menú, por
+    arrastre o por línea de comandos; ffprobe → reproducir y mostrar datos y
+    pistas; keyframes en segundo plano. **Tema:** el de Windows por defecto y
+    Ver → Tema → Según Windows / Claro / Oscuro, guardado en
+    `%LOCALAPPDATA%\VideoCut\config.json`.
+  - [ ] **E2.2 — Línea de tiempo y marcas:** cabezal, zoom, keyframes, tramo y
+    franja del corte real; campos `hh:mm:ss.mmm`; bucle; "Empezar de nuevo";
+    atajos (Espacio, ←/→ cuadro, Shift ±1 s, ↑/↓ keyframe, I/O, L). Cuentas en
+    un módulo JS probado con `node --test`.
+  - [ ] **E2.3 — Exportar el tramo:** diálogo con `<original>_corte.<ext>`,
+    progreso y cancelar, informe de ActualStart/ActualEnd, aviso previo si el
+    inicio no cae en un keyframe.
+  - [ ] **E2.4 — Formatos que Chromium no lee y el 0 del reproductor:** copia
+    liviana (H.264 540p, keyframe cada 0,5 s) en `%LOCALAPPDATA%\VideoCut\vistas`
+    alineada al 0 del original; medir el 0 del `<video>` con el MKV de muestra.
   - Verificar qué toma como 0 el `<video>` en un archivo que no empieza en 0
     (el MKV de muestra arranca en −0,021 s) para que las marcas del reproductor
     coincidan con los tiempos de ffmpeg (`StartTimeSeconds`).

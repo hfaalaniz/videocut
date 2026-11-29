@@ -1,0 +1,48 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>VideoCut</AssemblyName>
+    <RootNamespace>VideoCut.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <!--
+    El paquete WebView2 agrega Microsoft.Web.WebView2.Wpf.dll a todo proyecto
+    .NET 5+ (build/Common.targets), y esa DLL pide WindowsBase 5.0: aviso
+    MSB3277. Esta app no usa WPF.
+  -->
+  <Target Name="QuitarWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VideoCut.Core\VideoCut.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="VideoCut.App.Tests" />
+  </ItemGroup>
+
+  <!-- La interfaz de edición (HTML/CSS/JS) va junto al .exe. -->
+  <ItemGroup>
+    <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- ffmpeg va dentro de la app, en la carpeta ffmpeg\ junto al .exe. -->
+  <ItemGroup>
+    <None Include="..\..\vendor\ffmpeg\ffmpeg.exe;..\..\vendor\ffmpeg\ffprobe.exe;..\..\vendor\ffmpeg\LICENSE.txt"
+          Link="ffmpeg\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+</Project>

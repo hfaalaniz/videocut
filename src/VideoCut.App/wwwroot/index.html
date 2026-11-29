@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>VideoCut</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-estado="vacio">
+  <header class="cabecera">
+    <div class="titulo">
+      <h1 id="nombre">VideoCut</h1>
+      <p id="detalle" class="detalle">Cortá videos sin perder calidad</p>
+    </div>
+    <button id="botonAbrir" class="boton" type="button">Abrir video…</button>
+  </header>
+
+  <main class="escenario" id="escenario">
+    <video id="video" controls preload="auto" playsinline></video>
+
+    <section class="vacio" id="vacio" aria-label="Abrir un video">
+      <div class="zona">
+        <svg class="icono" viewBox="0 0 48 48" aria-hidden="true">
+          <rect x="6" y="11" width="28" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/>
+          <path d="M34 20l9-5v18l-9-5z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M15 24h10M20 19v10" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        <p class="zona-titulo">Arrastrá un video acá</p>
+        <p class="zona-texto">o</p>
+        <button id="botonAbrirVacio" class="boton boton-principal" type="button">Elegir un archivo…</button>
+        <p class="zona-nota">MP4, MKV, MOV, WebM, AVI, TS… El corte copia el video tal cual: no se recodifica.</p>
+      </div>
+    </section>
+
+    <div class="soltar" id="soltar" aria-hidden="true"><p>Soltá el video para abrirlo</p></div>
+  </main>
+
+  <div class="aviso" id="aviso" role="alert" hidden></div>
+
+  <footer class="panel">
+    <div class="bloque">
+      <h2>Pistas</h2>
+      <ul id="pistas" class="pistas"></ul>
+    </div>
+    <div class="bloque bloque-chico">
+      <h2>Keyframes</h2>
+      <p id="keyframes" class="keyframes">—</p>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

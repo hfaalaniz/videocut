@@ -1,0 +1,220 @@
+/* Tema: claro u oscuro según prefers-color-scheme, que WebView2 toma de
+   Ver → Tema (Según Windows / Claro / Oscuro). */
+:root {
+  --fondo: #f4f5f7;
+  --superficie: #ffffff;
+  --borde: #dcdfe4;
+  --texto: #1c1f24;
+  --texto-suave: #5d6470;
+  --acento: #2f6fde;
+  --acento-texto: #ffffff;
+  --acento-suave: #e3ecfc;
+  --peligro-fondo: #fdecea;
+  --peligro-texto: #9b1c13;
+  --escenario: #0d0f12;
+  --sombra: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+  --radio: 8px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #15171b;
+    --superficie: #1d2025;
+    --borde: #30343b;
+    --texto: #e7e9ed;
+    --texto-suave: #9aa1ad;
+    --acento: #5b8ff0;
+    --acento-texto: #0d1117;
+    --acento-suave: #1f2b44;
+    --peligro-fondo: #3a1d1b;
+    --peligro-texto: #ffb4ab;
+    --escenario: #000000;
+    --sombra: none;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  background: var(--fondo);
+  color: var(--texto);
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+}
+
+/* ---- cabecera ---- */
+
+.cabecera {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borde);
+}
+
+.titulo { flex: 1; min-width: 0; }
+
+.titulo h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detalle {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.boton {
+  appearance: none;
+  border: 1px solid var(--borde);
+  background: var(--superficie);
+  color: var(--texto);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: var(--sombra);
+}
+
+.boton:hover { border-color: var(--acento); }
+.boton:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+.boton-principal {
+  background: var(--acento);
+  border-color: var(--acento);
+  color: var(--acento-texto);
+  font-weight: 600;
+  padding: 8px 18px;
+}
+
+body[data-estado="vacio"] #botonAbrir { visibility: hidden; }
+
+/* ---- escenario ---- */
+
+.escenario {
+  position: relative;
+  min-height: 0;
+  background: var(--escenario);
+}
+
+video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--escenario);
+}
+
+body[data-estado="vacio"] video { visibility: hidden; }
+
+.vacio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--fondo);
+}
+
+body:not([data-estado="vacio"]) .vacio { display: none; }
+
+.zona {
+  width: min(520px, 100%);
+  padding: 40px 32px;
+  text-align: center;
+  border: 2px dashed var(--borde);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+
+.icono { width: 56px; height: 56px; color: var(--acento); }
+.zona-titulo { margin: 8px 0 0; font-size: 18px; font-weight: 600; }
+.zona-texto { margin: 6px 0 10px; color: var(--texto-suave); }
+.zona-nota { margin: 18px 0 0; color: var(--texto-suave); font-size: 12.5px; }
+
+.soltar {
+  position: absolute;
+  inset: 12px;
+  display: none;
+  place-items: center;
+  border: 3px dashed var(--acento);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--acento-suave) 88%, transparent);
+  color: var(--texto);
+  font-size: 18px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+body.arrastrando .soltar { display: grid; }
+
+/* ---- aviso ---- */
+
+.aviso {
+  padding: 8px 16px;
+  background: var(--peligro-fondo);
+  color: var(--peligro-texto);
+  border-top: 1px solid var(--borde);
+}
+
+/* ---- panel ---- */
+
+.panel {
+  display: flex;
+  gap: 24px;
+  padding: 10px 16px 12px;
+  background: var(--superficie);
+  border-top: 1px solid var(--borde);
+}
+
+.bloque { flex: 1; min-width: 0; }
+.bloque-chico { flex: 0 0 220px; }
+
+.panel h2 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+}
+
+.pistas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pistas li {
+  padding: 2px 8px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.pistas .tipo { color: var(--texto-suave); margin-right: 4px; }
+
+.keyframes {
+  margin: 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.keyframes.cargando { color: var(--texto-suave); }

@@ -1,0 +1,251 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Web.WebView2.Core;
+using VideoCut.Core;
+
+namespace VideoCut.App;
+
+public partial class MainForm : Form
+{
+    // Los pone Program antes de mostrar la ventana. No son del diseñador.
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal FfmpegTools Tools { get; init; } = null!;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal AppSettings Settings { get; init; } = new();
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal string SettingsPath { get; init; } = AppSettings.DefaultPath;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal string? InitialFile { get; init; }
+
+    private MediaProbe? probe;
+    private CancellationTokenSource? loadCts;
+    private bool pageReady;
+    private string? pendingOpen;
+    private MediaInfo? current;
+
+    // Carpeta servida en https://media.videocut/. WebView2 aplica el mapeo
+    // recién en la navegación siguiente (medido el 29/11/2026, ver
+    // diagnostico/humo/medir-media.mjs): al cambiar de carpeta se recarga la
+    // página, y lo que se manda mientras tanto espera en la cola.
+    private string? mappedFolder;
+    private readonly Queue<HostMessage> outbox = new();
+
+    private const string VideoFilter =
+        "Videos|*.mp4;*.m4v;*.mov;*.mkv;*.webm;*.avi;*.ts;*.mts;*.m2ts;*.mpg;*.mpeg;*.wmv;*.flv;*.3gp|Todos los archivos|*.*";
+
+    public MainForm()
+    {
+        InitializeComponent();
+    }
+
+    // ---- arranque --------------------------------------------------------------
+
+    private async void MainForm_Load(object? sender, EventArgs e)
+    {
+        probe = new MediaProbe(Tools);
+        MarkTheme(Settings.Theme);
+        pendingOpen = InitialFile;
+
+        try
+        {
+            var dataFolder = Path.Combine(AppSettings.DefaultFolder, "WebView2");
+            var env = await CoreWebView2Environment.CreateAsync(null, dataFolder);
+            await webView.EnsureCoreWebView2Async(env);
+        }
+        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or InvalidOperationException)
+        {
+            MessageBox.Show(
+                "No se pudo iniciar el visor (WebView2). Instalá «Microsoft Edge WebView2 Runtime» y volvé a abrir VideoCut.\n\n" + ex.Message,
+                "VideoCut", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Close();
+            return;
+        }
+
+        var core = webView.CoreWebView2;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.Settings.AreDevToolsEnabled = Debugger.IsAttached || DevToolsRequested();
+        core.Profile.PreferredColorScheme = Theming.ToWeb(Settings.Theme);
+
+        var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        core.SetVirtualHostNameToFolderMapping(Bridge.AppHost, wwwroot, CoreWebView2HostResourceAccessKind.Deny);
+        core.WebMessageReceived += Core_WebMessageReceived;
+        core.NavigationStarting += Core_NavigationStarting;
+        core.Navigate($"https://{Bridge.AppHost}/index.html");
+    }
+
+    private static bool DevToolsRequested() =>
+        Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")?.Contains("remote-debugging-port") == true;
+
+    /// <summary>La página nunca navega fuera de la interfaz (por ejemplo, al soltar un archivo).</summary>
+    private void Core_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || uri.Host != Bridge.AppHost)
+            e.Cancel = true;
+    }
+
+    private void MainForm_FormClosing(object? sender, FormClosingEventArgs e) => loadCts?.Cancel();
+
+    // ---- mensajes de la página -------------------------------------------------
+
+    private void Core_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        switch (Bridge.Parse(e.WebMessageAsJson))
+        {
+            case ReadyMessage:
+                pageReady = true;
+                while (outbox.Count > 0) Post(outbox.Dequeue());
+                if (pendingOpen is { } path)
+                {
+                    pendingOpen = null;
+                    _ = OpenAsync(path);
+                }
+                break;
+
+            case OpenRequestMessage:
+                ShowOpenDialog();
+                break;
+
+            case DropMessage:
+                var file = e.AdditionalObjects?.OfType<CoreWebView2File>().FirstOrDefault();
+                if (file is not null) _ = OpenAsync(file.Path);
+                break;
+
+            case VideoErrorMessage err:
+                SetStatus($"El visor no puede reproducir este archivo (código {err.Code}). " +
+                          "La vista previa para estos formatos llega en una próxima versión.");
+                break;
+        }
+    }
+
+    /// <summary>Manda un mensaje a la página; si se está recargando, lo deja en la cola.</summary>
+    private void Send(HostMessage message)
+    {
+        if (pageReady) Post(message);
+        else outbox.Enqueue(message);
+    }
+
+    private void Post(HostMessage message) => webView.CoreWebView2?.PostWebMessageAsJson(Bridge.Serialize(message));
+
+    private void SetStatus(string text) => etiquetaEstado.Text = text;
+
+    // ---- abrir ---------------------------------------------------------------
+
+    private void menuAbrir_Click(object? sender, EventArgs e) => ShowOpenDialog();
+
+    private void ShowOpenDialog()
+    {
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Abrir video",
+            Filter = VideoFilter,
+            InitialDirectory = current is null ? Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) : Path.GetDirectoryName(current.Path),
+        };
+        if (dlg.ShowDialog(this) == DialogResult.OK) _ = OpenAsync(dlg.FileName);
+    }
+
+    private async Task OpenAsync(string path)
+    {
+        if (!pageReady)
+        {
+            pendingOpen = path;
+            return;
+        }
+
+        loadCts?.Cancel();
+        var cts = loadCts = new CancellationTokenSource();
+        var name = Path.GetFileName(path);
+        SetStatus($"Leyendo {name}…");
+
+        MediaInfo info;
+        try
+        {
+            info = await probe!.ProbeAsync(path, cts.Token);
+        }
+        catch (OperationCanceledException) { return; }
+        catch (FfmpegException ex)
+        {
+            ShowError($"No se pudo abrir «{name}»: {ex.Message}");
+            return;
+        }
+
+        if (cts.IsCancellationRequested) return;
+        if (info.MainVideo is null)
+        {
+            ShowError($"«{name}» no tiene una pista de video.");
+            return;
+        }
+
+        // Lo que quedó en la cola es de un video anterior.
+        outbox.Clear();
+        var folder = Path.GetDirectoryName(path)!;
+        if (!string.Equals(folder, mappedFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            var core = webView.CoreWebView2;
+            core.ClearVirtualHostNameToFolderMapping(Bridge.MediaHost);
+            core.SetVirtualHostNameToFolderMapping(Bridge.MediaHost, folder, CoreWebView2HostResourceAccessKind.Allow);
+            mappedFolder = folder;
+            pageReady = false;
+            core.Reload();
+        }
+
+        current = info;
+        Text = $"{name} — VideoCut";
+        Send(Bridge.ToMessage(info, Bridge.MediaUrl(path, DateTime.UtcNow.Ticks), new FileInfo(path).Length));
+        SetStatus($"{name} · leyendo keyframes…");
+        Send(new KeyframesMessage("loading", []));
+
+        try
+        {
+            var kf = await probe.GetKeyframesAsync(info, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            Send(new KeyframesMessage("ready", kf));
+            SetStatus($"{name} · {kf.Count} keyframes");
+        }
+        catch (OperationCanceledException) { }
+        catch (FfmpegException ex)
+        {
+            Send(new KeyframesMessage("error", []));
+            SetStatus($"{name} · no se pudieron leer los keyframes: {ex.Message}");
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        SetStatus(message);
+        Send(new ErrorMessage(message));
+    }
+
+    private void menuSalir_Click(object? sender, EventArgs e) => Close();
+
+    // ---- tema ----------------------------------------------------------------
+
+    private void menuTemaSistema_Click(object? sender, EventArgs e) => ChangeTheme(ThemeMode.System);
+    private void menuTemaClaro_Click(object? sender, EventArgs e) => ChangeTheme(ThemeMode.Light);
+    private void menuTemaOscuro_Click(object? sender, EventArgs e) => ChangeTheme(ThemeMode.Dark);
+
+    private void ChangeTheme(ThemeMode mode)
+    {
+        Settings.Theme = mode;
+        MarkTheme(mode);
+        Theming.ApplyNative(mode);
+        if (webView.CoreWebView2 is { } core) core.Profile.PreferredColorScheme = Theming.ToWeb(mode);
+        try
+        {
+            Settings.Save(SettingsPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetStatus($"No se pudo guardar la preferencia de tema: {ex.Message}");
+        }
+    }
+
+    private void MarkTheme(ThemeMode mode)
+    {
+        menuTemaSistema.Checked = mode == ThemeMode.System;
+        menuTemaClaro.Checked = mode == ThemeMode.Light;
+        menuTemaOscuro.Checked = mode == ThemeMode.Dark;
+    }
+}

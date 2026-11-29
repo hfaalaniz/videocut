@@ -2,6 +2,51 @@
 
 Qué está hecho y qué se aprendió. El plan está en `PLAN.md`.
 
+## 29/11/2026 — E2.1: abrir y reproducir
+
+**Hecho** (`src/VideoCut.App`, el ejecutable se llama `VideoCut.exe`):
+
+- Ventana WinForms (`MainForm.Designer.cs`): menú Archivo (Abrir, Exportar —deshabilitado hasta
+  E2.3—, Salir), Ver → Tema (Según Windows / Claro / Oscuro), WebView2 y barra de estado.
+- Interfaz en `wwwroot/` servida en `https://app.videocut/`. Mensajes JSON con contrato en
+  `Bridge.cs` (C#) y `js/app.js`. El video se sirve en `https://media.videocut/<nombre>`.
+- Abrir por menú (Ctrl+O), arrastrando a la ventana o como argumento (`VideoCut.exe video.mp4`).
+- Tema guardado en `%LOCALAPPDATA%\VideoCut\config.json`; `VIDEOCUT_DATOS` cambia esa carpeta.
+- ffmpeg se copia a `bin\…\ffmpeg\` al compilar.
+- Pruebas: `tests/VideoCut.App.Tests` (36), `node --test "tests/web/*.test.mjs"` (6) y la prueba de
+  humo `node diagnostico/humo/humo-e2.mjs` (21 comprobaciones sobre la app real, por CDP, con
+  capturas en claro y oscuro en `diagnostico/logs/`).
+
+**Aprendido:**
+
+- **WebView2 aplica `SetVirtualHostNameToFolderMapping` recién en la navegación siguiente**
+  (`diagnostico/humo/medir-media.mjs`): hecho con la página cargada, el host da
+  `ERR_NAME_NOT_RESOLVED` y el `<video>` da error 4. Al abrir un video de otra carpeta se cambia el
+  mapeo y se recarga la página; lo que C# manda mientras tanto espera en una cola. Con el mapeo
+  activo, el host atiende rangos (206) y los saltos funcionan.
+- **El paquete WebView2 mete `Microsoft.Web.WebView2.Wpf.dll` en todo proyecto .NET 5+**
+  (`build/Common.targets`) y eso da MSB3277 (WindowsBase 4 vs 5). El csproj la saca con un target.
+- `Application.SetColorMode` ya no es experimental en .NET 10.
+- Las propiedades públicas o internas de un Form necesitan
+  `[DesignerSerializationVisibility(Hidden)]` (error WFO1000).
+- WebView2 no comparte un perfil entre procesos lanzados con distintos argumentos: dos pruebas de
+  humo a la vez necesitan carpetas de datos distintas (`VIDEOCUT_DATOS`).
+- **Verificación por rotura de la E2.1: 20/20, testigo 4/4.** Las tres corridas anteriores no
+  valieron, y el testigo lo mostró cada vez:
+  1. Las copias no tenían `vendor/ffmpeg` y la app no compilaba: ahora llevan enlaces duros a los
+     tres archivos (no una junction: el borrado recursivo podría seguirla al `vendor` real).
+  2. Matar `dotnet test` en la primera falla deja un `error MSB4166` que el corredor tomaba como
+     "NO COMPILA": ahora una falla de prueba manda.
+  3. Las dos instancias de la prueba de humo compartían la carpeta de datos y, con carga, la segunda
+     no arrancaba porque el WebView2 de la primera todavía la tenía tomada: una carpeta por
+     lanzamiento. Con esa falla, `sin-argumento` figuraba "detectada" sin serlo.
+  4. La limpieza final daba `EPERM` por lo mismo y cortaba la prueba con código 1 después de 21/21:
+     la limpieza ya no decide el resultado.
+- **El 0 del `<video>` (para E2.4):** en el MKV que empieza en −0,021 s, Chromium muestra el primer
+  cuadro en `mediaTime 0` y da una duración de 10,021 s. Parece usar los tiempos del archivo tal
+  cual (video en 0), mientras ffmpeg mide desde el inicio del archivo (−0,021). A confirmar en E2.4
+  con un keyframe del medio.
+
 ## 29/11/2026 — E1: motor
 
 **Hecho** (`src/VideoCut.Core`):
