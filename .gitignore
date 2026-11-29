@@ -1,0 +1,20 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+
+# ffmpeg se baja con tools/bajar-ffmpeg.ps1
+vendor/
+
+# videos de prueba y salidas
+*.mp4
+*.mkv
+*.mov
+*.log
+
+# copias de la verificacion por rotura
+diagnostico/romper/trabajo/
+
+# salidas de las pruebas y diagnosticos (lo que importa va a BITACORA.md)
+diagnostico/logs/
