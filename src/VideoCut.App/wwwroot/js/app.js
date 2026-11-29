@@ -25,6 +25,8 @@ const estado = {
   keyframes: [],
   marcas: { inicio: 0, fin: 0 },
   bucle: false,
+  keyframesListos: false,
+  exportando: false,
 };
 
 const real = () => corteReal(estado.marcas, estado.keyframes);
@@ -74,6 +76,9 @@ const manejadores = {
     estado.duracion = m.duration;
     estado.fps = m.fps || 30;
     estado.keyframes = [];
+    estado.keyframesListos = false;
+    if (!estado.exportando) $('exportacion').hidden = true;
+    refrescarBotonExportar();
     estado.marcas = { inicio: 0, fin: m.duration };
     ponerBucle(false);
     $('tiempoTotal').textContent = formatTime(m.duration);
@@ -94,11 +99,21 @@ const manejadores = {
     else p.textContent = m.times.length + (m.times.length === 1 ? ' keyframe' : ' keyframes') + promedio(m.times);
     document.body.dataset.keyframes = m.state === 'ready' ? String(m.times.length) : '';
     estado.keyframes = m.state === 'ready' ? m.times : [];
+    estado.keyframesListos = m.state === 'ready';
+    refrescarBotonExportar();
     refrescarTramo();
   },
 
   error(m) {
     mostrarAviso(m.message);
+  },
+
+  requestExport() {
+    iniciarExportacion();
+  },
+
+  exportStatus(m) {
+    mostrarExportacion(m);
   },
 };
 
@@ -264,6 +279,84 @@ function reiniciar() {
   irA(0);
 }
 
+// ---- exportar ------------------------------------------------------------------
+
+function refrescarBotonExportar() {
+  $('botonExportar').disabled = !(estado.duracion > 0 && estado.keyframesListos && !estado.exportando);
+}
+
+/**
+ * Exportar el tramo. Si el inicio no cae en un keyframe, antes se avisa
+ * cuánto antes va a arrancar el corte (se puede cancelar).
+ */
+function iniciarExportacion() {
+  if (!(estado.duracion > 0) || !estado.keyframesListos || estado.exportando) return;
+  video.pause();
+  const r = real();
+  if (r.adelanto > 0.0005) {
+    $('dialogoKeyframeTexto').textContent =
+      'Marcaste el inicio en ' + formatTime(estado.marcas.inicio) + ', pero el corte va a arrancar en el keyframe ' +
+      formatTime(r.inicio) + ': ' + r.adelanto.toFixed(3).replace('.', ',') + ' s antes.';
+    $('dialogoKeyframe').showModal();
+    $('botonDialogoExportar').focus();
+  } else {
+    enviarExportacion();
+  }
+}
+
+function enviarExportacion() {
+  send({ type: 'export', start: estado.marcas.inicio, end: estado.marcas.fin });
+}
+
+$('botonDialogoExportar').addEventListener('click', () => {
+  $('dialogoKeyframe').close();
+  enviarExportacion();
+});
+$('botonDialogoCancelar').addEventListener('click', () => $('dialogoKeyframe').close());
+
+function mostrarExportacion(m) {
+  const panel = $('exportacion');
+  const titulo = $('exportacionTitulo');
+  const detalle = $('exportacionDetalle');
+  panel.hidden = false;
+  panel.classList.toggle('corriendo', m.state === 'running');
+  panel.classList.toggle('listo', m.state === 'done');
+  panel.classList.toggle('mal', m.state === 'error');
+  panel.dataset.estado = m.state;
+  estado.exportando = m.state === 'running';
+  refrescarBotonExportar();
+  $('botonCancelarExportacion').hidden = m.state !== 'running';
+  $('botonMostrarSalida').hidden = m.state !== 'done';
+  $('botonCerrarExportacion').hidden = m.state === 'running';
+
+  if (m.state === 'running') {
+    titulo.textContent = 'Exportando ' + (m.name || '') + '…';
+    detalle.textContent = Math.round(m.progress * 100) + ' %';
+    $('exportacionProgreso').value = m.progress;
+  } else if (m.state === 'done') {
+    titulo.textContent = 'Listo: ' + m.name;
+    const partes = ['arranca en ' + formatTime(m.actualStart)];
+    const antes = m.requestedStart - m.actualStart;
+    if (antes > 0.0005) partes[0] += ' (keyframe, ' + antes.toFixed(3).replace('.', ',') + ' s antes de tu marca)';
+    partes.push('termina en ' + formatTime(m.actualEnd));
+    const despues = m.actualEnd - m.requestedEnd;
+    if (despues > 0.0005) partes[1] += ' (' + despues.toFixed(3).replace('.', ',') + ' s después del fin: cuadros que hacen falta para decodificar)';
+    partes.push('dura ' + formatTime(m.actualEnd - m.actualStart));
+    detalle.textContent = partes.join(' · ');
+  } else if (m.state === 'canceled') {
+    titulo.textContent = 'Exportación cancelada';
+    detalle.textContent = 'No se guardó nada.';
+  } else {
+    titulo.textContent = 'No se pudo exportar';
+    detalle.textContent = m.message || '';
+  }
+}
+
+$('botonExportar').addEventListener('click', iniciarExportacion);
+$('botonCancelarExportacion').addEventListener('click', () => send({ type: 'cancelExport' }));
+$('botonMostrarSalida').addEventListener('click', () => send({ type: 'showOutput' }));
+$('botonCerrarExportacion').addEventListener('click', () => { $('exportacion').hidden = true; });
+
 // ---- navegación ----------------------------------------------------------------
 
 function cuadro(dir) {
@@ -302,7 +395,14 @@ for (const [id, accion] of Object.entries(botones)) $(id).addEventListener('clic
 // ---- teclado -------------------------------------------------------------------
 
 document.addEventListener('keydown', e => {
+  // Ctrl+E lo maneja la página (no el menú) para pasar por el aviso del keyframe.
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'e' || e.key === 'E')) {
+    e.preventDefault();
+    iniciarExportacion();
+    return;
+  }
   if (!(estado.duracion > 0) || e.ctrlKey || e.altKey || e.metaKey) return;
+  if ($('dialogoKeyframe').open) return;
   if (e.target instanceof HTMLInputElement) return;
   const acciones = {
     ' ': alternarPlay,

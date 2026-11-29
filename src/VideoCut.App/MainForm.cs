@@ -31,6 +31,17 @@ public partial class MainForm : Form
     private string? mappedFolder;
     private readonly Queue<HostMessage> outbox = new();
 
+    // Exportación. Los keyframes son los del video abierto (null mientras se leen).
+    private IReadOnlyList<double>? currentKeyframes;
+    private CancellationTokenSource? exportCts;
+    private string? lastOutput;
+
+    /// <summary>
+    /// Solo para la prueba de humo: si está definida, se exporta a esa ruta sin
+    /// mostrar el diálogo de guardar (que la prueba no puede manejar).
+    /// </summary>
+    private static string? TestOutputPath => Environment.GetEnvironmentVariable("VIDEOCUT_SALIDA_PRUEBA") is { Length: > 0 } p ? p : null;
+
     private const string VideoFilter =
         "Videos|*.mp4;*.m4v;*.mov;*.mkv;*.webm;*.avi;*.ts;*.mts;*.m2ts;*.mpg;*.mpeg;*.wmv;*.flv;*.3gp|Todos los archivos|*.*";
 
@@ -86,7 +97,11 @@ public partial class MainForm : Form
             e.Cancel = true;
     }
 
-    private void MainForm_FormClosing(object? sender, FormClosingEventArgs e) => loadCts?.Cancel();
+    private void MainForm_FormClosing(object? sender, FormClosingEventArgs e)
+    {
+        loadCts?.Cancel();
+        exportCts?.Cancel();
+    }
 
     // ---- mensajes de la página -------------------------------------------------
 
@@ -116,6 +131,18 @@ public partial class MainForm : Form
             case VideoErrorMessage err:
                 SetStatus($"El visor no puede reproducir este archivo (código {err.Code}). " +
                           "La vista previa para estos formatos llega en una próxima versión.");
+                break;
+
+            case ExportRequestMessage req:
+                _ = ExportAsync(req.Start, req.End);
+                break;
+
+            case CancelExportMessage:
+                exportCts?.Cancel();
+                break;
+
+            case ShowOutputMessage:
+                ShowLastOutput();
                 break;
         }
     }
@@ -192,6 +219,8 @@ public partial class MainForm : Form
         }
 
         current = info;
+        currentKeyframes = null;
+        UpdateExportMenu();
         Text = $"{name} — VideoCut";
         Send(Bridge.ToMessage(info, Bridge.MediaUrl(path, DateTime.UtcNow.Ticks), new FileInfo(path).Length));
         SetStatus($"{name} · leyendo keyframes…");
@@ -201,6 +230,8 @@ public partial class MainForm : Form
         {
             var kf = await probe.GetKeyframesAsync(info, cts.Token);
             if (cts.IsCancellationRequested) return;
+            currentKeyframes = kf;
+            UpdateExportMenu();
             Send(new KeyframesMessage("ready", kf));
             SetStatus($"{name} · {kf.Count} keyframes");
         }
@@ -219,6 +250,89 @@ public partial class MainForm : Form
     }
 
     private void menuSalir_Click(object? sender, EventArgs e) => Close();
+
+    // ---- exportar ------------------------------------------------------------
+
+    private void UpdateExportMenu() =>
+        menuExportar.Enabled = current is not null && currentKeyframes is not null && exportCts is null;
+
+    /// <summary>El menú le pide a la página que arranque: así pasa por el mismo aviso del keyframe.</summary>
+    private void menuExportar_Click(object? sender, EventArgs e) => Send(new RequestExportMessage());
+
+    private async Task ExportAsync(double start, double end)
+    {
+        if (exportCts is not null) return;   // ya hay una exportación en curso
+        if (current is not { } info || currentKeyframes is not { } keyframes)
+        {
+            Send(new ExportStatusMessage("error", Message: "Esperá a que termine de leer los keyframes del video."));
+            return;
+        }
+
+        var output = TestOutputPath ?? AskOutputPath(info.Path);
+        if (output is null) return;   // canceló el diálogo
+        if (ExportNaming.IsSameFile(output, info.Path))
+        {
+            Send(new ExportStatusMessage("error", Message: "No se puede guardar sobre el video original. Elegí otro nombre."));
+            return;
+        }
+
+        var cts = exportCts = new CancellationTokenSource();
+        UpdateExportMenu();
+        var name = Path.GetFileName(output);
+        SetStatus($"Exportando {name}…");
+        Send(new ExportStatusMessage("running", 0, Name: name));
+        var progress = new Progress<double>(p => Send(new ExportStatusMessage("running", p, Name: name)));
+
+        try
+        {
+            var cutter = new LosslessCutter(Tools);
+            var r = await cutter.CutAsync(new CutRequest(info.Path, output, start, end), keyframes, progress, cts.Token);
+            lastOutput = r.Output;
+            Send(new ExportStatusMessage("done", 1, r.Output, name, r.ActualStart, r.ActualEnd, start, end));
+            SetStatus($"Exportado: {name}");
+        }
+        catch (OperationCanceledException)
+        {
+            Send(new ExportStatusMessage("canceled", Name: name));
+            SetStatus("Exportación cancelada.");
+        }
+        catch (Exception ex) when (ex is FfmpegException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            Send(new ExportStatusMessage("error", Name: name, Message: ex.Message));
+            SetStatus($"No se pudo exportar: {ex.Message}");
+        }
+        finally
+        {
+            exportCts = null;
+            cts.Dispose();
+            UpdateExportMenu();
+        }
+    }
+
+    private string? AskOutputPath(string source)
+    {
+        var ext = Path.GetExtension(source);
+        var propuesto = ExportNaming.DefaultOutputPath(source);
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Exportar tramo",
+            InitialDirectory = Path.GetDirectoryName(propuesto),
+            FileName = Path.GetFileName(propuesto),
+            Filter = $"Mismo formato que el original (*{ext})|*{ext}",
+            DefaultExt = ext.TrimStart('.'),
+            AddExtension = true,
+            OverwritePrompt = true,
+        };
+        return dlg.ShowDialog(this) == DialogResult.OK ? dlg.FileName : null;
+    }
+
+    private void ShowLastOutput()
+    {
+        if (lastOutput is null || !File.Exists(lastOutput)) return;
+        // explorer no entiende "/select,ruta" entre comillas como un solo argumento:
+        // va /select,"ruta" (las comillas solo alrededor de la ruta).
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{lastOutput}\"") { UseShellExecute = false });
+    }
 
     // ---- tema ----------------------------------------------------------------
 

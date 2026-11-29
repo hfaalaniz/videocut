@@ -65,9 +65,10 @@ namespace VideoCut.App
             //
             menuExportar.Enabled = false;
             menuExportar.Name = "menuExportar";
-            menuExportar.ShortcutKeys = Keys.Control | Keys.E;
+            menuExportar.ShortcutKeyDisplayString = "Ctrl+E";
             menuExportar.Size = new Size(220, 22);
             menuExportar.Text = "&Exportar tramo…";
+            menuExportar.Click += menuExportar_Click;
             //
             // separadorArchivo
             //

@@ -217,4 +217,53 @@ export const mutaciones = [
     id: 'clic-no-salta', suite: 'humo', desc: 'clic en la línea de tiempo no mueve el cabezal',
     archivo: timeline, buscar: '    else this.onSeek(this.tiempoEn(e));', poner: '',
   },
+
+  // ==== E2.3: exportar ====
+  {
+    id: 'nombre-sin-corte', suite: 'app', desc: 'el nombre propuesto es el del original',
+    archivo: 'src/VideoCut.App/ExportNaming.cs', buscar: 'var candidate = Path.Combine(folder, $"{name}_corte{ext}");', poner: 'var candidate = Path.Combine(folder, $"{name}{ext}");',
+    filtro: 'FullyQualifiedName~ExportTests',
+  },
+  {
+    id: 'nombre-pisa', suite: 'app', desc: 'el nombre propuesto pisa un corte anterior',
+    archivo: 'src/VideoCut.App/ExportNaming.cs', buscar: 'exists(candidate) && n < 1000', poner: 'false && n < 1000',
+    filtro: 'FullyQualifiedName~ExportTests',
+  },
+  {
+    id: 'mismo-archivo-mayusculas', suite: 'app', desc: 'no reconoce el original si cambian las mayúsculas',
+    archivo: 'src/VideoCut.App/ExportNaming.cs', buscar: 'StringComparison.OrdinalIgnoreCase);', poner: 'StringComparison.Ordinal);',
+    filtro: 'FullyQualifiedName~ExportTests',
+  },
+  {
+    id: 'tipo-export', suite: 'app', desc: 'el mensaje "export" cambia de nombre',
+    archivo: bridge, buscar: '[JsonDerivedType(typeof(ExportRequestMessage), "export")]', poner: '[JsonDerivedType(typeof(ExportRequestMessage), "exportar")]',
+    filtro: 'FullyQualifiedName~ExportTests',
+  },
+  {
+    id: 'exporta-sin-aviso', suite: 'humo', desc: 'exporta sin avisar que el corte arranca antes',
+    archivo: appjs, buscar: '  if (r.adelanto > 0.0005) {', poner: '  if (false) {',
+  },
+  {
+    id: 'cancelar-exporta', suite: 'humo', desc: 'Cancelar en el aviso exporta igual',
+    archivo: appjs, buscar: "$('botonDialogoCancelar').addEventListener('click', () => $('dialogoKeyframe').close());",
+    poner: "$('botonDialogoCancelar').addEventListener('click', () => { $('dialogoKeyframe').close(); enviarExportacion(); });",
+  },
+  {
+    id: 'ctrl-e-muerto', suite: 'humo', desc: 'Ctrl+E no exporta',
+    archivo: appjs, buscar: '    iniciarExportacion();\n    return;', poner: '    return;',
+  },
+  {
+    id: 'panel-sin-adelanto', suite: 'humo', desc: 'el resultado no dice cuánto antes arrancó',
+    archivo: appjs, buscar: "if (antes > 0.0005) partes[0] += ' (keyframe, ' + antes.toFixed(3).replace('.', ',') + ' s antes de tu marca)';", poner: '',
+  },
+  {
+    id: 'sin-listo', suite: 'humo', desc: 'no avisa que terminó',
+    archivo: form, buscar: 'Send(new ExportStatusMessage("done", 1, r.Output, name, r.ActualStart, r.ActualEnd, start, end));', poner: '',
+  },
+  {
+    id: 'ventana-no-protege-original', suite: 'humo', desc: 'la ventana no frena guardar sobre el original',
+    // No "if (false)": deja código inaccesible (CS0162) y la app trata las
+    // advertencias como errores. Una condición que nunca se cumple, sí compila.
+    archivo: form, buscar: 'if (ExportNaming.IsSameFile(output, info.Path))', poner: 'if (output == "\\0")',
+  },
 ];

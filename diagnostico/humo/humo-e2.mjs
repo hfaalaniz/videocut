@@ -148,12 +148,13 @@ async function soltar(cdp, archivo) {
   }
 }
 
-function lanzar(puerto, args) {
+function lanzar(puerto, args, entornoExtra = {}) {
   const p = spawn(exe, args, {
     env: {
       ...process.env,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${puerto}`,
       VIDEOCUT_DATOS: path.join(datos, String(++lanzamientos)),
+      ...entornoExtra,
     },
     stdio: 'ignore',
   });
@@ -179,11 +180,12 @@ const TECLAS = {
   ArrowDown: { code: 'ArrowDown', vk: 40 },
   Enter: { code: 'Enter', vk: 13, text: '\r' },
   Escape: { code: 'Escape', vk: 27 },
+  e: { code: 'KeyE', vk: 69 },   // se usa con Ctrl: sin texto
 };
 
-async function tecla(cdp, key, { shift = false } = {}) {
+async function tecla(cdp, key, { shift = false, ctrl = false } = {}) {
   const d = TECLAS[key];
-  const base = { key, code: d.code, windowsVirtualKeyCode: d.vk, nativeVirtualKeyCode: d.vk, modifiers: shift ? 8 : 0 };
+  const base = { key, code: d.code, windowsVirtualKeyCode: d.vk, nativeVirtualKeyCode: d.vk, modifiers: (shift ? 8 : 0) | (ctrl ? 2 : 0) };
   await cdp('Input.dispatchKeyEvent', { type: d.text ? 'keyDown' : 'rawKeyDown', ...base, ...(d.text ? { text: d.text, unmodifiedText: d.text } : {}) });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   await esperar(60);
@@ -334,6 +336,65 @@ async function recorridoE22(cdp, evaluar) {
   ok(s.vista.fin - s.vista.inicio < 9.9, 'E2.2: la rueda acerca la línea de tiempo', JSON.stringify(s.vista));
 }
 
+// ---- E2.3: exportar -------------------------------------------------------------
+
+function ffprobeDuracion(archivo) {
+  const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
+  const r = spawnSync(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', archivo]);
+  return r.status === 0 ? Number(String(r.stdout).trim()) : NaN;
+}
+
+const panel = `(() => { const p = document.getElementById('exportacion'); return { visible: !p.hidden, estado: p.dataset.estado || '',
+  titulo: document.getElementById('exportacionTitulo').textContent, detalle: document.getElementById('exportacionDetalle').textContent }; })()`;
+
+async function recorridoE23(cdp, evaluar, salida) {
+  ok(await evaluar(`!document.getElementById('botonExportar').disabled`), 'E2.3: con los keyframes leídos se puede exportar');
+  await evaluar(`document.getElementById('botonReiniciar').click()`);
+  await saltar(evaluar, 3.5);
+  await tecla(cdp, 'i');
+  await saltar(evaluar, 7.0);
+  await tecla(cdp, 'o');
+
+  // Ctrl+E con el inicio fuera de un keyframe: aviso. Cancelar no guarda nada.
+  await tecla(cdp, 'e', { ctrl: true });
+  ok(await hasta(evaluar, `document.getElementById('dialogoKeyframe').open`, 3000), 'E2.3: Ctrl+E con el inicio fuera de un keyframe muestra el aviso');
+  const texto = await evaluar(`document.getElementById('dialogoKeyframeTexto').textContent`);
+  ok(texto.includes('00:00:03.500') && texto.includes('00:00:02.000') && texto.includes('1,500'), 'E2.3: el aviso dice la marca, el keyframe y cuánto antes', texto);
+  await evaluar(`document.getElementById('botonDialogoCancelar').click()`);
+  await esperar(500);
+  ok(!(await evaluar(`document.getElementById('dialogoKeyframe').open`)), 'E2.3: Cancelar cierra el aviso');
+  ok(!fs.existsSync(salida), 'E2.3: cancelar el aviso no exporta nada');
+
+  // Exportar igual
+  await evaluar(`document.getElementById('botonExportar').click()`);
+  ok(await hasta(evaluar, `document.getElementById('dialogoKeyframe').open`, 3000), 'E2.3: el botón Exportar también avisa');
+  await evaluar(`document.getElementById('botonDialogoExportar').click()`);
+  ok(await hasta(evaluar, `document.getElementById('exportacion').dataset.estado === 'done'`, 20000), 'E2.3: la exportación termina', JSON.stringify(await evaluar(panel)));
+  const p = await evaluar(panel);
+  ok(p.titulo === 'Listo: ' + path.basename(salida), 'E2.3: el panel dice el nombre del archivo', p.titulo);
+  ok(p.detalle.includes('arranca en 00:00:02.000') && p.detalle.includes('1,500 s antes'), 'E2.3: el panel dice dónde arranca de verdad', p.detalle);
+  ok(/termina en 00:00:07\.\d{3}/.test(p.detalle), 'E2.3: el panel dice dónde termina de verdad', p.detalle);
+  ok(fs.existsSync(salida), 'E2.3: el archivo existe');
+  const dur = ffprobeDuracion(salida);
+  ok(Math.abs(dur - 5.1) < 0.15, 'E2.3: el archivo dura lo que dice el panel (≈5,1 s)', String(dur));
+  ok(await evaluar(`!document.getElementById('botonMostrarSalida').hidden`), 'E2.3: ofrece mostrarlo en la carpeta');
+  escribir('captura: ' + await captura(cdp, 'exportado', 'light'));
+  escribir('captura: ' + await captura(cdp, 'exportado', 'dark'));
+
+  // Con el inicio en un keyframe no hay aviso: exporta directo.
+  fs.rmSync(salida, { force: true });
+  await saltar(evaluar, 4.0);
+  await tecla(cdp, 'i');
+  await evaluar(`document.getElementById('botonExportar').click()`);
+  await esperar(150);
+  ok(!(await evaluar(`document.getElementById('dialogoKeyframe').open`)), 'E2.3: con el inicio en un keyframe no hay aviso');
+  ok(await hasta(evaluar, `document.getElementById('exportacion').dataset.estado === 'done' && document.getElementById('exportacionDetalle').textContent.includes('arranca en 00:00:04.000')`, 20000),
+    'E2.3: exporta directo desde el keyframe', JSON.stringify(await evaluar(panel)));
+  ok(Math.abs(ffprobeDuracion(salida) - 3.1) < 0.15, 'E2.3: el segundo archivo dura ≈3,1 s', String(ffprobeDuracion(salida)));
+  await evaluar(`document.getElementById('botonCerrarExportacion').click()`);
+  ok(await evaluar(`document.getElementById('exportacion').hidden`), 'E2.3: Cerrar oculta el panel');
+}
+
 async function saltar(evaluar, t) {
   return evaluar(`new Promise(res => {
     const v = document.getElementById('video');
@@ -360,7 +421,8 @@ try {
   // 1) Sin argumentos: pantalla vacía, después arrastrar los videos.
   {
     const puerto = await puertoLibre();
-    const app = lanzar(puerto, []);
+    const salida = path.join(muestras, 'exportado.mp4');
+    const app = lanzar(puerto, [], { VIDEOCUT_SALIDA_PRUEBA: salida });
     procesos.push(app);
     const { cdp, evaluar, cerrar } = await conectar(puerto);
 
@@ -391,6 +453,7 @@ try {
     escribir('captura: ' + await captura(cdp, 'mp4', 'dark'));
 
     await recorridoE22(cdp, evaluar);
+    await recorridoE23(cdp, evaluar, salida);
 
     // MKV arrastrado, de la MISMA carpeta: no tiene que recargar la página.
     // Además se mide qué toma como 0 el <video> (para E2.4).
@@ -431,6 +494,23 @@ try {
     const { evaluar, cerrar } = await conectar(puerto);
     ok(await hasta(evaluar, `document.getElementById('nombre').textContent === 'muestra.mkv'`), 'línea de comandos: abre el video');
     ok(await hasta(evaluar, `document.body.dataset.keyframes === '5'`), 'línea de comandos: lee los keyframes');
+    cerrar();
+    matar(app);
+  }
+
+  // 3) Exportar sobre el propio original: se rechaza y el original no cambia.
+  {
+    const puerto = await puertoLibre();
+    const antes = fs.statSync(archivos.mkv).size;
+    const app = lanzar(puerto, [archivos.mkv], { VIDEOCUT_SALIDA_PRUEBA: archivos.mkv });
+    procesos.push(app);
+    const { evaluar, cerrar } = await conectar(puerto);
+    ok(await hasta(evaluar, `document.body.dataset.keyframes === '5'`), 'E2.3: abre el MKV para exportar sobre sí mismo');
+    await evaluar(`document.getElementById('botonExportar').click()`);
+    ok(await hasta(evaluar, `document.getElementById('exportacion').dataset.estado === 'error'`, 10000), 'E2.3: guardar sobre el original da error',
+      JSON.stringify(await evaluar(panel)));
+    ok((await evaluar(panel)).detalle.includes('original'), 'E2.3: el error lo explica', (await evaluar(panel)).detalle);
+    ok(fs.statSync(archivos.mkv).size === antes, 'E2.3: el original no cambió');
     cerrar();
     matar(app);
   }

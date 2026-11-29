@@ -2,6 +2,33 @@
 
 Qué está hecho y qué se aprendió. El plan está en `PLAN.md`.
 
+## 29/11/2026 — E2.3: exportar el tramo
+
+**Hecho:**
+
+- Botón **Exportar tramo…**, Ctrl+E (lo maneja la página) y Archivo → Exportar (le pide a la página
+  que arranque, así todo pasa por el mismo aviso). Se habilita cuando están los keyframes.
+- Si el inicio no cae en un keyframe, un aviso **dentro de la página** (`<dialog>`) dice la marca, el
+  keyframe y cuánto antes arranca; "Exportar igual" o "Cancelar".
+- C#: diálogo de guardar con `<original>_corte.<ext>` (`_corte (2)`… si ya existe, `ExportNaming`),
+  corte con `LosslessCutter`, progreso, cancelación y rechazo de guardar sobre el original (en la
+  ventana y en el motor).
+- Panel de resultado: "arranca en … (keyframe, X s antes de tu marca) · termina en … (Y s después
+  del fin…) · dura …", con "Mostrar en la carpeta" (`explorer /select,"ruta"`) y "Cerrar".
+- `VIDEOCUT_SALIDA_PRUEBA` (solo pruebas): exporta a esa ruta sin el diálogo de guardar, que la
+  prueba de humo no puede manejar. El diálogo queda para la prueba a mano.
+- Pruebas: App 48 (`ExportTests`), humo 71 (exporta de verdad y mide el archivo con ffprobe).
+
+**Aprendido:**
+
+- `explorer.exe` no entiende `"/select,ruta"` entre comillas como un solo argumento: va
+  `/select,"ruta"`, armado a mano (no con `ArgumentList`).
+- El "dura" del panel es el del video (ActualEnd − ActualStart); ffprobe da algo más porque el
+  archivo arranca con un poco de audio antes del primer cuadro (ver E1).
+- Mutaciones de la E2: 52/52, testigo en verde. Una mutación escrita como `if (false)` no compila
+  en la app (CS0162, código inaccesible, y las advertencias son errores): para "nunca entra" usar
+  una condición que compile, como `output == "\0"`.
+
 ## 29/11/2026 — E2.2: línea de tiempo y marcas
 
 **Hecho** (`wwwroot/js/`):

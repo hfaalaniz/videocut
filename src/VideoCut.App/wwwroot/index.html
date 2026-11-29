@@ -72,11 +72,35 @@
       <div class="grupo grupo-derecha">
         <button class="boton" id="botonBucle" type="button" aria-pressed="false" title="Reproducir el tramo en bucle, tal como queda el corte (L)">Bucle <kbd>L</kbd></button>
         <button class="boton" id="botonReiniciar" type="button" title="Volver a tomar el video entero">Empezar de nuevo</button>
+        <button class="boton boton-principal" id="botonExportar" type="button" title="Guardar el tramo sin recodificar (Ctrl+E)" disabled>Exportar tramo…</button>
       </div>
     </div>
 
     <p class="nota-corte oculta" id="notaCorte"></p>
+
+    <div class="exportacion" id="exportacion" hidden>
+      <div class="exportacion-texto">
+        <p class="exportacion-titulo" id="exportacionTitulo"></p>
+        <p class="exportacion-detalle" id="exportacionDetalle"></p>
+      </div>
+      <progress id="exportacionProgreso" max="1" value="0"></progress>
+      <div class="grupo">
+        <button class="boton" id="botonCancelarExportacion" type="button">Cancelar</button>
+        <button class="boton" id="botonMostrarSalida" type="button" hidden>Mostrar en la carpeta</button>
+        <button class="boton" id="botonCerrarExportacion" type="button" hidden>Cerrar</button>
+      </div>
+    </div>
   </section>
+
+  <dialog class="dialogo" id="dialogoKeyframe" aria-labelledby="dialogoKeyframeTitulo">
+    <h2 id="dialogoKeyframeTitulo">El corte no arranca justo en tu marca</h2>
+    <p id="dialogoKeyframeTexto"></p>
+    <p class="dialogo-nota">Sin recodificar, un corte solo puede arrancar en un keyframe. Para que arranque justo en la marca, cancelá y poné el inicio en un keyframe con ↑ / ↓.</p>
+    <div class="dialogo-botones">
+      <button class="boton" id="botonDialogoCancelar" type="button">Cancelar</button>
+      <button class="boton boton-principal" id="botonDialogoExportar" type="button">Exportar igual</button>
+    </div>
+  </dialog>
 
   <footer class="panel">
     <div class="bloque">

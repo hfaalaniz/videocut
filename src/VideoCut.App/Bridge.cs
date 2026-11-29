@@ -16,7 +16,27 @@ namespace VideoCut.App;
 [JsonDerivedType(typeof(MediaMessage), "media")]
 [JsonDerivedType(typeof(KeyframesMessage), "keyframes")]
 [JsonDerivedType(typeof(ErrorMessage), "error")]
+[JsonDerivedType(typeof(ExportStatusMessage), "exportStatus")]
+[JsonDerivedType(typeof(RequestExportMessage), "requestExport")]
 public abstract record HostMessage;
+
+/// <summary>
+/// Estado de una exportación: "running" (con Progress 0..1), "done" (con el
+/// archivo y lo que se cortó de verdad), "canceled" o "error" (con Message).
+/// </summary>
+public sealed record ExportStatusMessage(
+    string State,
+    double Progress = 0,
+    string? Output = null,
+    string? Name = null,
+    double? ActualStart = null,
+    double? ActualEnd = null,
+    double? RequestedStart = null,
+    double? RequestedEnd = null,
+    string? Message = null) : HostMessage;
+
+/// <summary>El menú Archivo → Exportar le pide a la página que arranque la exportación (con su aviso).</summary>
+public sealed record RequestExportMessage : HostMessage;
 
 /// <summary>Se abrió un video: dónde reproducirlo y qué tiene.</summary>
 public sealed record MediaMessage(
@@ -46,7 +66,19 @@ public sealed record ErrorMessage(string Message) : HostMessage;
 [JsonDerivedType(typeof(OpenRequestMessage), "open")]
 [JsonDerivedType(typeof(DropMessage), "drop")]
 [JsonDerivedType(typeof(VideoErrorMessage), "videoError")]
+[JsonDerivedType(typeof(ExportRequestMessage), "export")]
+[JsonDerivedType(typeof(CancelExportMessage), "cancelExport")]
+[JsonDerivedType(typeof(ShowOutputMessage), "showOutput")]
 public abstract record PageMessage;
+
+/// <summary>Exportar el tramo [Start, End] (ya confirmado el aviso del keyframe, si hubo).</summary>
+public sealed record ExportRequestMessage(double Start, double End) : PageMessage;
+
+/// <summary>Cancelar la exportación en curso.</summary>
+public sealed record CancelExportMessage : PageMessage;
+
+/// <summary>Mostrar en el Explorador el último archivo exportado (la ruta la sabe C#, no la página).</summary>
+public sealed record ShowOutputMessage : PageMessage;
 
 /// <summary>La página cargó y ya escucha mensajes.</summary>
 public sealed record ReadyMessage : PageMessage;

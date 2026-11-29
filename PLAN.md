@@ -57,7 +57,7 @@ Cada etapa = commit (y push cuando haya remoto).
     franja del corte real; campos `hh:mm:ss.mmm`; bucle; "Empezar de nuevo";
     atajos (Espacio, ←/→ cuadro, Shift ±1 s, ↑/↓ keyframe, I/O, L). Cuentas en
     un módulo JS probado con `node --test`.
-  - [ ] **E2.3 — Exportar el tramo:** diálogo con `<original>_corte.<ext>`,
+  - [x] **E2.3 — Exportar el tramo** (29/11/2026; el aviso va dentro de la página): diálogo con `<original>_corte.<ext>`,
     progreso y cancelar, informe de ActualStart/ActualEnd, aviso previo si el
     inicio no cae en un keyframe.
   - [ ] **E2.4 — Formatos que Chromium no lee y el 0 del reproductor:** copia
