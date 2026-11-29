@@ -16,6 +16,25 @@ export function formatTime(seconds, { ms = true } = {}) {
   return ms ? base + '.' + String(resto).padStart(3, '0') : base;
 }
 
+/**
+ * Texto escrito por el usuario → segundos, o null si no se entiende.
+ * Acepta "hh:mm:ss.mmm", "mm:ss.mmm", "ss.mmm" y "ss", con punto o coma
+ * decimal. Si hay horas o minutos, los minutos y segundos tienen que ser < 60.
+ */
+export function parseTime(texto) {
+  if (typeof texto !== 'string') return null;
+  const t = texto.trim().replace(',', '.');
+  if (!/^\d+(:\d+){0,2}(\.\d+)?$/.test(t)) return null;
+  const partes = t.split(':');
+  const seg = Number(partes[partes.length - 1]);
+  const min = partes.length >= 2 ? Number(partes[partes.length - 2]) : 0;
+  const hor = partes.length === 3 ? Number(partes[0]) : 0;
+  if (partes.length >= 2 && seg >= 60) return null;
+  if (partes.length === 3 && min >= 60) return null;
+  const total = hor * 3600 + min * 60 + seg;
+  return Number.isFinite(total) ? Math.round(total * 1000) / 1000 : null;
+}
+
 /** Bytes → "850 KB", "1,2 GB" (separador decimal con coma). */
 export function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';

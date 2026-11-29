@@ -2,6 +2,35 @@
 
 Qué está hecho y qué se aprendió. El plan está en `PLAN.md`.
 
+## 29/11/2026 — E2.2: línea de tiempo y marcas
+
+**Hecho** (`wwwroot/js/`):
+
+- `linea.js`: cuentas puras (tiempo↔píxel, zoom con ancla, vista mínima 0,5 s, keyframe del corte
+  —misma regla que `LosslessCutter.KeyframeAtOrBefore`—, keyframe previo/siguiente estrictos,
+  cuadros, marcas, corte real, paso de la regla). `formato.js`: `parseTime` (acepta coma).
+- `timeline.js`: canvas con regla, tramo (azul), franja del corte real desde el keyframe (naranja),
+  keyframes, marcas arrastrables y cabezal. Clic/arrastre mueve el cabezal, rueda acerca alrededor
+  del mouse, Shift+rueda desplaza.
+- Controles propios (sin los del `<video>`): ⏮ ◀ ▶ ▶ ⏭, tiempo, zoom (−, Ajustar, +), campos de
+  inicio y fin (Enter aplica, Escape deshace, inválido se marca en rojo), Marcar inicio/fin,
+  duración del tramo, Bucle, Empezar de nuevo, y la nota "el corte arranca en el keyframe…".
+- Atajos: Espacio, ←/→ cuadro, Shift+←/→ 1 s, ↑/↓ keyframe anterior/siguiente, Inicio/Fin, I, O, L.
+- El bucle muestra el tramo como va a quedar: desde el keyframe hasta el fin.
+- Pruebas: web 19 (`linea.test.mjs` nuevo) y humo 50 (29 comprobaciones nuevas de la E2.2, con
+  teclas, clics, arrastre y rueda reales por CDP).
+
+**Aprendido:**
+
+- **La nota que aparece y desaparece movía la línea de tiempo** bajo el mouse al arrastrar una marca
+  por los keyframes (`diagnostico/humo/medir-rueda.mjs`: después del arrastre la rueda caía en un
+  `<p>`). Ahora la nota ocupa siempre una línea fija; la prueba de humo verifica que la línea no se
+  mueve.
+- La prueba del bucle se conformaba con el primer pasaje (al apretar L se salta al keyframe para
+  empezar): la mutación `bucle-desde-marca` pasaba. Ahora mira lo que pasa después de la vuelta.
+- `Emulation.setFocusEmulationEnabled` hace que las teclas por CDP lleguen aunque la ventana no
+  tenga el foco del sistema.
+
 ## 29/11/2026 — E2.1: abrir y reproducir
 
 **Hecho** (`src/VideoCut.App`, el ejecutable se llama `VideoCut.exe`):

@@ -7,6 +7,9 @@ const settings = 'src/VideoCut.App/AppSettings.cs';
 const form = 'src/VideoCut.App/MainForm.cs';
 const appjs = 'src/VideoCut.App/wwwroot/js/app.js';
 const formato = 'src/VideoCut.App/wwwroot/js/formato.js';
+const lineajs = 'src/VideoCut.App/wwwroot/js/linea.js';
+const timeline = 'src/VideoCut.App/wwwroot/js/timeline.js';
+const css = 'src/VideoCut.App/wwwroot/css/app.css';
 
 export const mutaciones = [
   // ---- contrato de mensajes (app) ----
@@ -108,5 +111,110 @@ export const mutaciones = [
   {
     id: 'sin-argumento', suite: 'humo', desc: 'ignora el video pasado por línea de comandos',
     archivo: 'src/VideoCut.App/Program.cs', buscar: 'InitialFile = args.Length > 0', poner: 'InitialFile = args.Length > 99',
+  },
+
+  // ==== E2.2: cuentas de la línea de tiempo (web) ====
+  {
+    id: 'parse-segundos-60', suite: 'web', desc: 'parseTime acepta 60 segundos con minutos',
+    archivo: formato, buscar: 'if (partes.length >= 2 && seg >= 60) return null;', poner: '',
+    filtro: 'parseTime',
+  },
+  {
+    id: 'parse-sin-coma', suite: 'web', desc: 'parseTime no acepta coma decimal',
+    archivo: formato, buscar: "const t = texto.trim().replace(',', '.');", poner: 'const t = texto.trim();',
+    filtro: 'parseTime',
+  },
+  {
+    id: 'kf-corte-margen', suite: 'web', desc: 'el margen del keyframe del corte se resta',
+    archivo: lineajs, buscar: 'if (k <= t + EPS) mejor = k;', poner: 'if (k <= t - EPS) mejor = k;',
+    filtro: 'keyframeDelCorte',
+  },
+  {
+    id: 'kf-previo-no-estricto', suite: 'web', desc: '↑ se queda en el keyframe actual',
+    archivo: lineajs, buscar: 'if (k < t - EPS) previo = k;', poner: 'if (k <= t + EPS) previo = k;',
+    filtro: 'keyframePrevio',
+  },
+  {
+    id: 'kf-siguiente-no-estricto', suite: 'web', desc: '↓ se queda en el keyframe actual',
+    archivo: lineajs, buscar: 'for (const k of kfs) if (k > t + EPS) return k;', poner: 'for (const k of kfs) if (k >= t - EPS) return k;',
+    filtro: 'keyframePrevio',
+  },
+  {
+    id: 'zoom-sin-ancla', suite: 'web', desc: 'el zoom no deja quieto el punto bajo el mouse',
+    archivo: lineajs, buscar: 'const inicio = ancla - r * nuevo;', poner: 'const inicio = vista.inicio;',
+    filtro: 'zoom',
+  },
+  {
+    id: 'vista-sin-minimo', suite: 'web', desc: 'la vista se puede acercar sin límite',
+    archivo: lineajs, buscar: 'Math.min(VISTA_MINIMA, duracion)', poner: '0',
+    filtro: 'ajustarVista',
+  },
+  {
+    id: 'cuadro-afuera', suite: 'web', desc: 'el paso de cuadro apunta fuera del cuadro',
+    archivo: lineajs, buscar: 'return limitar(n / fps + 1e-4, 0, duracion);', poner: 'return limitar(n / fps - 1e-4, 0, duracion);',
+    filtro: 'cuadros',
+  },
+  {
+    id: 'inicio-sin-fin', suite: 'web', desc: 'marcar el inicio después del fin no mueve el fin',
+    archivo: lineajs, buscar: 'const fin = marcas.fin > inicio + EPS ? marcas.fin : duracion;', poner: 'const fin = marcas.fin;',
+    filtro: 'marcarInicio',
+  },
+  {
+    id: 'fin-sin-inicio', suite: 'web', desc: 'marcar el fin antes del inicio no mueve el inicio',
+    archivo: lineajs, buscar: 'const inicio = marcas.inicio < fin - EPS ? marcas.inicio : 0;', poner: 'const inicio = marcas.inicio;',
+    filtro: 'marcarFin',
+  },
+  {
+    id: 'corte-real-sin-kf', suite: 'web', desc: 'el corte real arranca en la marca, no en el keyframe',
+    archivo: lineajs, buscar: 'const inicio = keyframeDelCorte(kfs, marcas.inicio);', poner: 'const inicio = marcas.inicio;',
+    filtro: 'corteReal',
+  },
+  {
+    id: 'regla-apretada', suite: 'web', desc: 'la regla no respeta la separación mínima',
+    archivo: lineajs, buscar: 'for (const p of PASOS) if (p / porPixel >= minPx) return p;', poner: 'for (const p of PASOS) return p;',
+    filtro: 'pasoRegla',
+  },
+
+  // ==== E2.2: la línea de tiempo en la app real (humo) ====
+  {
+    id: 'nota-salta', suite: 'humo', desc: 'la nota deja de ocupar lugar y la línea de tiempo salta',
+    archivo: css, buscar: '.nota-corte.oculta { visibility: hidden; }', poner: '.nota-corte.oculta { display: none; }',
+  },
+  {
+    id: 'bucle-desde-marca', suite: 'humo', desc: 'el bucle vuelve a la marca y no al keyframe',
+    archivo: appjs, buscar: 'if (estado.bucle && !video.paused && t >= estado.marcas.fin) irA(real().inicio);',
+    poner: 'if (estado.bucle && !video.paused && t >= estado.marcas.fin) irA(estado.marcas.inicio);',
+  },
+  {
+    id: 'bucle-no-controla', suite: 'humo', desc: 'el bucle no corta al llegar al fin',
+    archivo: appjs, buscar: '  controlarBucle(t);\n', poner: '\n',
+  },
+  {
+    id: 'tecla-i-al-reves', suite: 'humo', desc: 'I marca el fin',
+    archivo: appjs, buscar: '    i: marcarInicioAqui,', poner: '    i: marcarFinAqui,',
+  },
+  {
+    id: 'shift-diez', suite: 'humo', desc: 'Shift+→ avanza diez segundos',
+    archivo: appjs, buscar: 'ArrowRight: () => (e.shiftKey ? segundos(1) : cuadro(1)),', poner: 'ArrowRight: () => (e.shiftKey ? segundos(10) : cuadro(1)),',
+  },
+  {
+    id: 'campo-sin-validar', suite: 'humo', desc: 'el campo no rechaza un tiempo inválido',
+    archivo: appjs, buscar: 'if (t === null || t > estado.duracion + 0.0005) {', poner: 'if (false) {',
+  },
+  {
+    id: 'reiniciar-sin-marcas', suite: 'humo', desc: 'Empezar de nuevo no vuelve al video entero',
+    archivo: appjs, buscar: '  ponerMarcas({ inicio: 0, fin: estado.duracion });\n', poner: '\n',
+  },
+  {
+    id: 'arrastre-no-marca', suite: 'humo', desc: 'arrastrar una marca no la mueve',
+    archivo: timeline, buscar: '    else this.onMarca(this.arrastre, this.tiempoEn(e));', poner: '',
+  },
+  {
+    id: 'rueda-al-reves', suite: 'humo', desc: 'la rueda hacia arriba aleja',
+    archivo: timeline, buscar: 'const factor = e.deltaY < 0 ? 0.8 : 1.25;', poner: 'const factor = e.deltaY < 0 ? 1.25 : 0.8;',
+  },
+  {
+    id: 'clic-no-salta', suite: 'humo', desc: 'clic en la línea de tiempo no mueve el cabezal',
+    archivo: timeline, buscar: '    else this.onSeek(this.tiempoEn(e));', poner: '',
   },
 ];

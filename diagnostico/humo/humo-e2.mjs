@@ -166,6 +166,174 @@ function matar(p) {
 
 const verVideo = `(() => { const v = document.getElementById('video'); return { rs: v.readyState, t: v.currentTime, d: v.duration, err: v.error && v.error.code }; })()`;
 
+// ---- entrada real por CDP (E2.2) -------------------------------------------------
+
+const TECLAS = {
+  i: { code: 'KeyI', vk: 73, text: 'i' },
+  o: { code: 'KeyO', vk: 79, text: 'o' },
+  l: { code: 'KeyL', vk: 76, text: 'l' },
+  ' ': { code: 'Space', vk: 32, text: ' ' },
+  ArrowLeft: { code: 'ArrowLeft', vk: 37 },
+  ArrowUp: { code: 'ArrowUp', vk: 38 },
+  ArrowRight: { code: 'ArrowRight', vk: 39 },
+  ArrowDown: { code: 'ArrowDown', vk: 40 },
+  Enter: { code: 'Enter', vk: 13, text: '\r' },
+  Escape: { code: 'Escape', vk: 27 },
+};
+
+async function tecla(cdp, key, { shift = false } = {}) {
+  const d = TECLAS[key];
+  const base = { key, code: d.code, windowsVirtualKeyCode: d.vk, nativeVirtualKeyCode: d.vk, modifiers: shift ? 8 : 0 };
+  await cdp('Input.dispatchKeyEvent', { type: d.text ? 'keyDown' : 'rawKeyDown', ...base, ...(d.text ? { text: d.text, unmodifiedText: d.text } : {}) });
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  await esperar(60);
+}
+
+async function escribirEnCampo(cdp, evaluar, id, texto) {
+  await evaluar(`document.getElementById('${id}').focus()`);
+  await cdp('Input.insertText', { text: texto });
+}
+
+async function rectDe(evaluar, id) {
+  return evaluar(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+}
+
+async function mouse(cdp, type, x, y, extra = {}) {
+  await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
+}
+
+const est = `window.__videocut.estado()`;
+
+async function recorridoE22(cdp, evaluar) {
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  ok(await evaluar(`getComputedStyle(document.getElementById('controles')).display !== 'none'`), 'E2.2: se ven los controles y la línea de tiempo');
+  let s = await evaluar(est);
+  ok(s.marcas.inicio === 0 && Math.abs(s.marcas.fin - 10) < 0.01, 'E2.2: al abrir, el tramo es el video entero', JSON.stringify(s.marcas));
+
+  // Marcas con I / O y la nota del keyframe
+  await saltar(evaluar, 3.5);
+  await tecla(cdp, 'i');
+  s = await evaluar(est);
+  ok(Math.abs(s.marcas.inicio - 3.5) < 0.01, 'E2.2: I marca el inicio en el cabezal', String(s.marcas.inicio));
+  ok((await evaluar(`document.getElementById('campoInicio').value`)) === '00:00:03.500', 'E2.2: el campo de inicio muestra 00:00:03.500');
+  ok(Math.abs(s.real.inicio - 2) < 0.001, 'E2.2: el corte real arranca en el keyframe de 2 s', String(s.real.inicio));
+  const nota = await evaluar(`(() => { const n = document.getElementById('notaCorte'); return n.classList.contains('oculta') ? '' : n.textContent; })()`);
+  ok(nota.includes('00:00:02.000') && nota.includes('1,500'), 'E2.2: la nota avisa que arranca 1,5 s antes', nota);
+
+  await saltar(evaluar, 7.0);
+  await tecla(cdp, 'o');
+  s = await evaluar(est);
+  ok(Math.abs(s.marcas.fin - 7) < 0.01, 'E2.2: O marca el fin', String(s.marcas.fin));
+  ok((await evaluar(`document.getElementById('duracionTramo').textContent`)) === '00:00:03.500', 'E2.2: la duración del tramo es 3,5 s');
+
+  // Campos de tiempo
+  await escribirEnCampo(cdp, evaluar, 'campoFin', '8,25');
+  await tecla(cdp, 'Enter');
+  s = await evaluar(est);
+  ok(Math.abs(s.marcas.fin - 8.25) < 0.001, 'E2.2: escribir "8,25" + Enter pone el fin', String(s.marcas.fin));
+  await escribirEnCampo(cdp, evaluar, 'campoFin', 'abc');
+  await tecla(cdp, 'Enter');
+  ok(await evaluar(`document.getElementById('campoFin').classList.contains('invalido')`), 'E2.2: un tiempo inválido marca el campo');
+  ok(Math.abs((await evaluar(est)).marcas.fin - 8.25) < 0.001, 'E2.2: un tiempo inválido no cambia el fin');
+  await tecla(cdp, 'Escape');
+  ok((await evaluar(`document.getElementById('campoFin').value`)) === '00:00:08.250', 'E2.2: Escape deja el campo como estaba',
+    await evaluar(`document.getElementById('campoFin').value`));
+  escribir('captura: ' + await captura(cdp, 'linea', 'light'));
+  escribir('captura: ' + await captura(cdp, 'linea', 'dark'));
+
+  await saltar(evaluar, 4.0);
+  await tecla(cdp, 'i');
+  ok(await evaluar(`document.getElementById('notaCorte').classList.contains('oculta')`), 'E2.2: con el inicio en un keyframe no hay nota');
+
+  // Navegación
+  await saltar(evaluar, 1.0);
+  await tecla(cdp, 'ArrowRight');
+  await esperar(200);
+  s = await evaluar(est);
+  ok(Math.floor(s.actual * 30 + 1e-6) === 31, 'E2.2: → avanza un cuadro', String(s.actual));
+  await tecla(cdp, 'ArrowLeft');
+  await esperar(200);
+  s = await evaluar(est);
+  ok(Math.floor(s.actual * 30 + 1e-6) === 30, 'E2.2: ← retrocede un cuadro', String(s.actual));
+  await tecla(cdp, 'ArrowRight', { shift: true });
+  await esperar(200);
+  s = await evaluar(est);
+  ok(Math.abs(s.actual - 2.0) < 0.01, 'E2.2: Shift+→ avanza un segundo', String(s.actual));
+  await tecla(cdp, 'ArrowDown');
+  await esperar(200);
+  s = await evaluar(est);
+  ok(Math.abs(s.actual - 4.0) < 0.01, 'E2.2: ↓ va al keyframe siguiente', String(s.actual));
+  await tecla(cdp, 'ArrowUp');
+  await esperar(200);
+  s = await evaluar(est);
+  ok(Math.abs(s.actual - 2.0) < 0.01, 'E2.2: ↑ va al keyframe anterior', String(s.actual));
+
+  // Bucle: tramo 2,5–3,2 → corte real desde 2,0. Reproduce y no sale de ahí.
+  await saltar(evaluar, 2.5);
+  await tecla(cdp, 'i');
+  await saltar(evaluar, 3.2);
+  await tecla(cdp, 'o');
+  await tecla(cdp, 'l');
+  const muestras = [];
+  for (let i = 0; i < 30; i++) {
+    await esperar(100);
+    muestras.push(await evaluar(est));
+  }
+  const tiempos = muestras.map(m => m.actual);
+  ok(muestras.every(m => m.bucle) && muestras.some(m => !m.pausado), 'E2.2: L activa el bucle y reproduce');
+  ok(tiempos.every(t => t >= 1.95 && t <= 3.35), 'E2.2: el bucle no sale del tramo real (2,0–3,2)',
+    `mín ${Math.min(...tiempos).toFixed(3)} máx ${Math.max(...tiempos).toFixed(3)}`);
+  // Al apretar L el cabezal estaba en el fin y salta al keyframe para empezar:
+  // ese primer pasaje no prueba la vuelta. Se mira lo que viene después de la
+  // primera vuelta (cuando el tiempo retrocede). 29/11/2026: la mutación
+  // "bucle-desde-marca" pasaba con la versión que miraba todo.
+  const vuelta = tiempos.findIndex((t, i) => i > 0 && t < tiempos[i - 1] - 0.3);
+  const despues = vuelta > 0 ? tiempos.slice(vuelta) : [];
+  ok(despues.length > 0 && despues.some(t => t < 2.45), 'E2.2: al dar la vuelta, el bucle vuelve al keyframe (antes de la marca)',
+    vuelta > 0 ? `después de la vuelta: mín ${Math.min(...despues).toFixed(3)}` : 'no dio ninguna vuelta');
+  await tecla(cdp, ' ');
+  await esperar(200);
+  ok((await evaluar(est)).pausado, 'E2.2: Espacio pausa');
+
+  // Empezar de nuevo
+  await evaluar(`document.getElementById('botonReiniciar').click()`);
+  s = await evaluar(est);
+  ok(s.marcas.inicio === 0 && Math.abs(s.marcas.fin - 10) < 0.01 && !s.bucle, 'E2.2: Empezar de nuevo vuelve al video entero', JSON.stringify(s.marcas));
+
+  // Clic en la línea de tiempo (vista entera: el centro es 5 s)
+  const r = await rectDe(evaluar, 'linea');
+  const y = r.y + r.h * 0.7;
+  await mouse(cdp, 'mousePressed', r.x + r.w / 2, y);
+  await mouse(cdp, 'mouseReleased', r.x + r.w / 2, y);
+  await esperar(300);
+  s = await evaluar(est);
+  ok(Math.abs(s.actual - 5) < 0.15, 'E2.2: clic en el medio de la línea va a 5 s', String(s.actual));
+
+  // Arrastrar la marca de inicio (en 0, borde izquierdo) hasta el 30 %
+  await mouse(cdp, 'mousePressed', r.x + 2, y);
+  await mouse(cdp, 'mouseMoved', r.x + r.w * 0.15, y);
+  await mouse(cdp, 'mouseMoved', r.x + r.w * 0.3, y);
+  await mouse(cdp, 'mouseReleased', r.x + r.w * 0.3, y);
+  await esperar(200);
+  s = await evaluar(est);
+  ok(Math.abs(s.marcas.inicio - 3) < 0.15, 'E2.2: arrastrar la marca de inicio la mueve', String(s.marcas.inicio));
+
+  // Al arrastrar, el inicio dejó de caer en un keyframe y apareció la nota:
+  // la línea de tiempo no se tiene que haber movido (29/11/2026: saltaba).
+  ok(!(await evaluar(`document.getElementById('notaCorte').classList.contains('oculta')`)), 'E2.2: tras el arrastre se ve la nota del keyframe');
+  const r2 = await rectDe(evaluar, 'linea');
+  ok(Math.abs(r2.y - r.y) < 0.5 && Math.abs(r2.h - r.h) < 0.5, 'E2.2: la línea de tiempo no se mueve cuando aparece la nota',
+    `antes y=${r.y.toFixed(1)} h=${r.h.toFixed(1)}, después y=${r2.y.toFixed(1)} h=${r2.h.toFixed(1)}`);
+
+  // Rueda: acerca alrededor del mouse (con la posición medida de nuevo)
+  const y2 = r2.y + r2.h * 0.7;
+  ok((await evaluar(`document.elementFromPoint(${r2.x + r2.w / 2}, ${y2})?.id`)) === 'linea', 'E2.2: la rueda apunta a la línea de tiempo');
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r2.x + r2.w / 2, y: y2, deltaX: 0, deltaY: -300 });
+  await esperar(200);
+  s = await evaluar(est);
+  ok(s.vista.fin - s.vista.inicio < 9.9, 'E2.2: la rueda acerca la línea de tiempo', JSON.stringify(s.vista));
+}
+
 async function saltar(evaluar, t) {
   return evaluar(`new Promise(res => {
     const v = document.getElementById('video');
@@ -221,6 +389,8 @@ try {
     ok(await evaluar(`document.getElementById('aviso').hidden`), 'MP4: sin aviso de error');
     escribir('captura: ' + await captura(cdp, 'mp4', 'light'));
     escribir('captura: ' + await captura(cdp, 'mp4', 'dark'));
+
+    await recorridoE22(cdp, evaluar);
 
     // MKV arrastrado, de la MISMA carpeta: no tiene que recargar la página.
     // Además se mide qué toma como 0 el <video> (para E2.4).

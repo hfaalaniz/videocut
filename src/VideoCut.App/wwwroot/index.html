@@ -17,7 +17,7 @@
   </header>
 
   <main class="escenario" id="escenario">
-    <video id="video" controls preload="auto" playsinline></video>
+    <video id="video" preload="auto" playsinline></video>
 
     <section class="vacio" id="vacio" aria-label="Abrir un video">
       <div class="zona">
@@ -37,6 +37,46 @@
   </main>
 
   <div class="aviso" id="aviso" role="alert" hidden></div>
+
+  <section class="controles" id="controles" aria-label="Línea de tiempo y tramo">
+    <div class="fila">
+      <div class="grupo">
+        <button class="boton boton-icono" id="botonKfPrevio" type="button" title="Keyframe anterior (↑)">⏮</button>
+        <button class="boton boton-icono" id="botonCuadroPrevio" type="button" title="Cuadro anterior (←)">◀</button>
+        <button class="boton boton-icono boton-play" id="botonPlay" type="button" title="Reproducir / pausar (Espacio)">▶</button>
+        <button class="boton boton-icono" id="botonCuadroSiguiente" type="button" title="Cuadro siguiente (→)">▶</button>
+        <button class="boton boton-icono" id="botonKfSiguiente" type="button" title="Keyframe siguiente (↓)">⏭</button>
+      </div>
+      <p class="tiempo"><span id="tiempoActual">00:00:00.000</span> <span class="tenue">/ <span id="tiempoTotal">00:00:00.000</span></span></p>
+      <div class="grupo grupo-derecha">
+        <button class="boton boton-icono" id="botonAlejar" type="button" title="Alejar (rueda abajo)">−</button>
+        <button class="boton" id="botonAjustar" type="button" title="Ver el video entero">Ajustar</button>
+        <button class="boton boton-icono" id="botonAcercar" type="button" title="Acercar (rueda arriba)">+</button>
+      </div>
+    </div>
+
+    <canvas id="linea" class="linea" aria-label="Línea de tiempo"></canvas>
+
+    <div class="fila tramo">
+      <label class="campo">
+        <span>Inicio</span>
+        <input id="campoInicio" type="text" inputmode="decimal" spellcheck="false" autocomplete="off">
+      </label>
+      <button class="boton" id="botonMarcarInicio" type="button" title="Marcar el inicio en el cabezal (I)">Marcar inicio <kbd>I</kbd></button>
+      <label class="campo">
+        <span>Fin</span>
+        <input id="campoFin" type="text" inputmode="decimal" spellcheck="false" autocomplete="off">
+      </label>
+      <button class="boton" id="botonMarcarFin" type="button" title="Marcar el fin en el cabezal (O)">Marcar fin <kbd>O</kbd></button>
+      <p class="duracion-tramo">Tramo: <strong id="duracionTramo">—</strong></p>
+      <div class="grupo grupo-derecha">
+        <button class="boton" id="botonBucle" type="button" aria-pressed="false" title="Reproducir el tramo en bucle, tal como queda el corte (L)">Bucle <kbd>L</kbd></button>
+        <button class="boton" id="botonReiniciar" type="button" title="Volver a tomar el video entero">Empezar de nuevo</button>
+      </div>
+    </div>
+
+    <p class="nota-corte oculta" id="notaCorte"></p>
+  </section>
 
   <footer class="panel">
     <div class="bloque">

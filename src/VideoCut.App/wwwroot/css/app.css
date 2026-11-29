@@ -14,6 +14,16 @@
   --escenario: #0d0f12;
   --sombra: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
   --radio: 8px;
+  --linea-fondo: #ffffff;
+  --linea-pista: #e9ecf1;
+  --linea-texto: #5d6470;
+  --linea-reja: #dfe3e9;
+  --tramo: rgba(47, 111, 222, .28);
+  --real: rgba(214, 137, 16, .38);
+  --keyframe: #8a93a3;
+  --cabezal: #d93025;
+  --aviso-fondo: #fff4e0;
+  --aviso-texto: #7a4b00;
   color-scheme: light;
 }
 
@@ -31,6 +41,16 @@
     --peligro-texto: #ffb4ab;
     --escenario: #000000;
     --sombra: none;
+    --linea-fondo: #1d2025;
+    --linea-pista: #2a2e35;
+    --linea-texto: #9aa1ad;
+    --linea-reja: #30343b;
+    --tramo: rgba(91, 143, 240, .35);
+    --real: rgba(240, 170, 60, .35);
+    --keyframe: #7f8796;
+    --cabezal: #ff6b5e;
+    --aviso-fondo: #3a2c12;
+    --aviso-texto: #ffd58a;
     color-scheme: dark;
   }
 }
@@ -41,7 +61,7 @@ html, body { height: 100%; margin: 0; }
 
 body {
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto auto auto;
   background: var(--fondo);
   color: var(--texto);
   font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -169,6 +189,120 @@ body.arrastrando .soltar { display: grid; }
   color: var(--peligro-texto);
   border-top: 1px solid var(--borde);
 }
+
+/* ---- controles y línea de tiempo ---- */
+
+.controles {
+  display: grid;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--superficie);
+  border-top: 1px solid var(--borde);
+}
+
+body[data-estado="vacio"] .controles { display: none; }
+
+.fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.grupo { display: flex; align-items: center; gap: 4px; }
+.grupo-derecha { margin-left: auto; }
+
+.boton-icono {
+  min-width: 34px;
+  padding: 5px 8px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.boton-play { min-width: 42px; }
+
+.boton[aria-pressed="true"] {
+  background: var(--acento-suave);
+  border-color: var(--acento);
+  color: var(--texto);
+}
+
+kbd {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--borde);
+  border-radius: 3px;
+  font: 11px/1.4 "Segoe UI", system-ui, sans-serif;
+  color: var(--texto-suave);
+}
+
+.tiempo {
+  margin: 0 0 0 8px;
+  font: 600 15px/1 "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tenue { color: var(--texto-suave); font-weight: 400; }
+
+.linea {
+  display: block;
+  width: 100%;
+  height: 64px;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  touch-action: none;
+}
+
+.campo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto-suave);
+  font-size: 12.5px;
+}
+
+.campo input {
+  width: 112px;
+  padding: 5px 8px;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  background: var(--fondo);
+  color: var(--texto);
+  font: 13px/1.2 "Cascadia Mono", Consolas, monospace;
+  user-select: text;
+}
+
+.campo input:focus { outline: 2px solid var(--acento); outline-offset: 0; border-color: var(--acento); }
+.campo input.invalido { border-color: var(--peligro-texto); outline-color: var(--peligro-texto); }
+
+.duracion-tramo {
+  margin: 0 0 0 8px;
+  color: var(--texto-suave);
+  font-size: 12.5px;
+}
+
+.duracion-tramo strong {
+  color: var(--texto);
+  font: 600 13px "Cascadia Mono", Consolas, monospace;
+}
+
+/* La nota siempre ocupa su lugar (una línea fija): si apareciera y
+   desapareciera, la línea de tiempo saltaría bajo el mouse al arrastrar una
+   marca sobre los keyframes (medido el 29/11/2026). */
+.nota-corte {
+  margin: 0;
+  padding: 6px 10px;
+  min-height: calc(1.45em + 12px);
+  border-radius: 6px;
+  background: var(--aviso-fondo);
+  color: var(--aviso-texto);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nota-corte.oculta { visibility: hidden; }
 
 /* ---- panel ---- */
 

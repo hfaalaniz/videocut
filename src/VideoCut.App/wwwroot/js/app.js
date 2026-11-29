@@ -1,7 +1,11 @@
 // Interfaz de VideoCut. Habla con C# (MainForm) por mensajes JSON con "type".
 // El contrato está en Bridge.cs: si se cambia algo acá, cambiar también allá.
 
-import { formatTime, formatBytes, formatVideo } from './formato.js';
+import { formatTime, formatBytes, formatVideo, parseTime } from './formato.js';
+import {
+  corteReal, keyframePrevio, keyframeSiguiente, marcarInicio, marcarFin, pasoCuadro, seguir,
+} from './linea.js';
+import { LineaDeTiempo } from './timeline.js';
 
 const $ = id => document.getElementById(id);
 const host = window.chrome && window.chrome.webview;
@@ -12,6 +16,36 @@ function send(message, extra) {
   if (extra) host.postMessageWithAdditionalObjects(message, extra);
   else host.postMessage(message);
 }
+
+// ---- estado de la edición ---------------------------------------------------------
+
+const estado = {
+  duracion: 0,
+  fps: 30,
+  keyframes: [],
+  marcas: { inicio: 0, fin: 0 },
+  bucle: false,
+};
+
+const real = () => corteReal(estado.marcas, estado.keyframes);
+
+// Para las pruebas de humo (diagnostico/humo): una foto del estado.
+window.__videocut = {
+  estado: () => ({
+    ...estado,
+    marcas: { ...estado.marcas },
+    real: real(),
+    actual: video.currentTime,
+    pausado: video.paused,
+    vista: { ...linea.vista },
+  }),
+};
+
+const linea = new LineaDeTiempo($('linea'), {
+  onSeek: t => irA(t),
+  onMarca: (cual, t) => ponerMarcas(cual === 'inicio' ? marcarInicio(estado.marcas, t, estado.duracion) : marcarFin(estado.marcas, t, estado.duracion)),
+  onVista: () => {},
+});
 
 // ---- mensajes de C# ----------------------------------------------------------
 
@@ -37,6 +71,15 @@ const manejadores = {
       return li;
     }));
 
+    estado.duracion = m.duration;
+    estado.fps = m.fps || 30;
+    estado.keyframes = [];
+    estado.marcas = { inicio: 0, fin: m.duration };
+    ponerBucle(false);
+    $('tiempoTotal').textContent = formatTime(m.duration);
+    linea.actualizar({ duracion: m.duration, keyframes: [], actual: 0 });
+    refrescarTramo();
+
     document.body.dataset.estado = 'cargado';
     document.body.dataset.keyframes = '';
     video.src = m.url;
@@ -50,6 +93,8 @@ const manejadores = {
     else if (m.state === 'error') p.textContent = 'no se pudieron leer';
     else p.textContent = m.times.length + (m.times.length === 1 ? ' keyframe' : ' keyframes') + promedio(m.times);
     document.body.dataset.keyframes = m.state === 'ready' ? String(m.times.length) : '';
+    estado.keyframes = m.state === 'ready' ? m.times : [];
+    refrescarTramo();
   },
 
   error(m) {
@@ -72,11 +117,212 @@ if (host) {
 
 // ---- reproductor -------------------------------------------------------------
 
+function irA(t) {
+  if (!(estado.duracion > 0)) return;
+  video.currentTime = Math.min(Math.max(t, 0), estado.duracion);
+  mostrarTiempo(video.currentTime);
+}
+
+function alternarPlay() {
+  if (!(estado.duracion > 0)) return;
+  if (video.paused) video.play().catch(() => {});
+  else video.pause();
+}
+
+function mostrarTiempo(t) {
+  $('tiempoActual').textContent = formatTime(t);
+  linea.vista = seguir(linea.vista, t, estado.duracion);
+  linea.actualizar({ actual: t });
+}
+
+// Mientras reproduce, cada cuadro mostrado actualiza el cabezal y controla el bucle.
+function alCuadro(_ahora, meta) {
+  const t = meta && typeof meta.mediaTime === 'number' ? meta.mediaTime : video.currentTime;
+  controlarBucle(t);
+  mostrarTiempo(t);
+  if (!video.paused) video.requestVideoFrameCallback(alCuadro);
+}
+
+video.addEventListener('play', () => {
+  $('botonPlay').textContent = '⏸';
+  video.requestVideoFrameCallback(alCuadro);
+});
+video.addEventListener('pause', () => { $('botonPlay').textContent = '▶'; mostrarTiempo(video.currentTime); });
+video.addEventListener('seeked', () => mostrarTiempo(video.currentTime));
+video.addEventListener('timeupdate', () => { if (video.paused) mostrarTiempo(video.currentTime); });
+video.addEventListener('click', alternarPlay);
+
 video.addEventListener('error', () => {
   const err = video.error;
   if (!err || !video.src) return;
   mostrarAviso('El visor no puede reproducir este archivo. La vista previa para estos formatos llega en una próxima versión.');
   send({ type: 'videoError', code: err.code, message: err.message || null });
+});
+
+// ---- tramo -------------------------------------------------------------------
+
+function ponerMarcas(marcas) {
+  estado.marcas = marcas;
+  refrescarTramo();
+}
+
+function refrescarTramo() {
+  const { inicio, fin } = estado.marcas;
+  const r = real();
+  for (const [id, valor] of [['campoInicio', inicio], ['campoFin', fin]]) {
+    const campo = $(id);
+    if (document.activeElement !== campo) {
+      campo.value = formatTime(valor);
+      campo.classList.remove('invalido');
+    }
+  }
+  $('duracionTramo').textContent = formatTime(Math.max(0, fin - inicio));
+
+  const nota = $('notaCorte');
+  if (estado.keyframes.length > 0 && r.adelanto > 0.0005) {
+    nota.textContent = 'Sin recodificar, el corte arranca en el keyframe ' + formatTime(r.inicio) +
+      ', ' + r.adelanto.toFixed(3).replace('.', ',') + ' s antes de tu marca de inicio. ' +
+      'Si querés que arranque justo en la marca, poné el inicio en un keyframe (↑ / ↓).';
+    nota.title = nota.textContent;
+    nota.classList.remove('oculta');
+  } else {
+    // Invisible pero en su lugar: así la línea de tiempo no se mueve.
+    nota.classList.add('oculta');
+    nota.title = '';
+  }
+  linea.actualizar({ keyframes: estado.keyframes, marcas: { ...estado.marcas }, real: r });
+}
+
+/** Campo de tiempo: se aplica con Enter o al salir; Escape lo deja como estaba. */
+function cablearCampo(id, aplicar) {
+  const campo = $(id);
+  const confirmar = () => {
+    const t = parseTime(campo.value);
+    if (t === null || t > estado.duracion + 0.0005) {
+      campo.classList.add('invalido');
+      return false;
+    }
+    campo.classList.remove('invalido');
+    aplicar(t);
+    return true;
+  };
+  campo.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      if (confirmar()) campo.blur();
+      e.preventDefault();
+    } else if (e.key === 'Escape') {
+      campo.classList.remove('invalido');
+      campo.blur();
+      e.preventDefault();
+    }
+    e.stopPropagation();
+  });
+  campo.addEventListener('blur', () => {
+    if (campo.classList.contains('invalido')) {
+      campo.classList.remove('invalido');
+    } else {
+      confirmar();
+    }
+    refrescarTramo();
+  });
+  campo.addEventListener('focus', () => campo.select());
+}
+
+cablearCampo('campoInicio', t => ponerMarcas(marcarInicio(estado.marcas, t, estado.duracion)));
+cablearCampo('campoFin', t => ponerMarcas(marcarFin(estado.marcas, t, estado.duracion)));
+
+function marcarInicioAqui() { ponerMarcas(marcarInicio(estado.marcas, video.currentTime, estado.duracion)); }
+function marcarFinAqui() { ponerMarcas(marcarFin(estado.marcas, video.currentTime, estado.duracion)); }
+
+// ---- bucle -------------------------------------------------------------------
+
+function ponerBucle(activo) {
+  estado.bucle = activo;
+  $('botonBucle').setAttribute('aria-pressed', String(activo));
+}
+
+/** El bucle muestra el tramo tal como va a quedar: desde el keyframe hasta el fin. */
+function alternarBucle() {
+  if (!(estado.duracion > 0)) return;
+  ponerBucle(!estado.bucle);
+  if (estado.bucle) {
+    const r = real();
+    if (video.currentTime < r.inicio - 0.01 || video.currentTime >= r.fin) irA(r.inicio);
+    video.play().catch(() => {});
+  }
+}
+
+function controlarBucle(t) {
+  if (estado.bucle && !video.paused && t >= estado.marcas.fin) irA(real().inicio);
+}
+
+function reiniciar() {
+  if (!(estado.duracion > 0)) return;
+  ponerBucle(false);
+  ponerMarcas({ inicio: 0, fin: estado.duracion });
+  linea.ajustar();
+  irA(0);
+}
+
+// ---- navegación ----------------------------------------------------------------
+
+function cuadro(dir) {
+  video.pause();
+  irA(pasoCuadro(video.currentTime, estado.fps, dir, estado.duracion));
+}
+
+function segundos(delta) {
+  irA(video.currentTime + delta);
+}
+
+function keyframe(dir) {
+  const t = video.currentTime;
+  const k = dir < 0 ? keyframePrevio(estado.keyframes, t) : keyframeSiguiente(estado.keyframes, t);
+  if (k !== null) irA(k);
+}
+
+// ---- botones ---------------------------------------------------------------------
+
+const botones = {
+  botonPlay: alternarPlay,
+  botonCuadroPrevio: () => cuadro(-1),
+  botonCuadroSiguiente: () => cuadro(1),
+  botonKfPrevio: () => keyframe(-1),
+  botonKfSiguiente: () => keyframe(1),
+  botonMarcarInicio: marcarInicioAqui,
+  botonMarcarFin: marcarFinAqui,
+  botonBucle: alternarBucle,
+  botonReiniciar: reiniciar,
+  botonAcercar: () => linea.acercar(0.5),
+  botonAlejar: () => linea.acercar(2),
+  botonAjustar: () => linea.ajustar(),
+};
+for (const [id, accion] of Object.entries(botones)) $(id).addEventListener('click', accion);
+
+// ---- teclado -------------------------------------------------------------------
+
+document.addEventListener('keydown', e => {
+  if (!(estado.duracion > 0) || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target instanceof HTMLInputElement) return;
+  const acciones = {
+    ' ': alternarPlay,
+    ArrowLeft: () => (e.shiftKey ? segundos(-1) : cuadro(-1)),
+    ArrowRight: () => (e.shiftKey ? segundos(1) : cuadro(1)),
+    ArrowUp: () => keyframe(-1),
+    ArrowDown: () => keyframe(1),
+    Home: () => irA(0),
+    End: () => irA(estado.duracion),
+    i: marcarInicioAqui,
+    I: marcarInicioAqui,
+    o: marcarFinAqui,
+    O: marcarFinAqui,
+    l: alternarBucle,
+    L: alternarBucle,
+  };
+  const accion = acciones[e.key];
+  if (!accion) return;
+  e.preventDefault();
+  accion();
 });
 
 // ---- abrir -------------------------------------------------------------------

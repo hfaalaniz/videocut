@@ -53,7 +53,7 @@ Cada etapa = commit (y push cuando haya remoto).
     pistas; keyframes en segundo plano. **Tema:** el de Windows por defecto y
     Ver → Tema → Según Windows / Claro / Oscuro, guardado en
     `%LOCALAPPDATA%\VideoCut\config.json`.
-  - [ ] **E2.2 — Línea de tiempo y marcas:** cabezal, zoom, keyframes, tramo y
+  - [x] **E2.2 — Línea de tiempo y marcas** (29/11/2026): cabezal, zoom, keyframes, tramo y
     franja del corte real; campos `hh:mm:ss.mmm`; bucle; "Empezar de nuevo";
     atajos (Espacio, ←/→ cuadro, Shift ±1 s, ↑/↓ keyframe, I/O, L). Cuentas en
     un módulo JS probado con `node --test`.
