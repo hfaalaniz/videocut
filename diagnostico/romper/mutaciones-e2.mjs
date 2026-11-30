@@ -121,6 +121,29 @@ export const mutaciones = [
     id: 'arranque-sin-inicio-archivo', suite: 'humo', desc: 'el corte ignora el inicio del archivo (inpoint/outpoint corridos)',
     archivo: 'src/VideoCut.Core/LosslessCutter.cs', buscar: 'var fileStart = source.StartTimeSeconds;', poner: 'var fileStart = 0.0;',
   },
+  // ---- splash (30/11/2026) ----
+  {
+    id: 'splash-no-se-cierra', suite: 'humo', desc: 'el splash no se cierra cuando el editor está listo',
+    archivo: form, buscar: 'if (Splash is { IsDisposed: false, Cerrando: false } splash) splash.Cerrar();', poner: '',
+  },
+  {
+    id: 'splash-sin-mostrar', suite: 'humo', desc: 'el splash no se muestra al arrancar',
+    archivo: 'src/VideoCut.App/Program.cs', buscar: 'splash.Show();', poner: '',
+  },
+  {
+    id: 'arranque-recarga-carpeta', suite: 'humo', desc: 'el video de la línea de comandos recarga la página (no se mapea antes)',
+    archivo: form, buscar: '            mappedFolder = carpeta;\n', poner: '',
+  },
+  {
+    id: 'splash-etapa-equivocada', suite: 'app', desc: 'dos etapas del arranque muestran el mismo texto',
+    archivo: 'src/VideoCut.App/Arranque.cs', buscar: 'EtapaArranque.Editor => "Cargando el editor…",', poner: 'EtapaArranque.Editor => "Preparando el reproductor…",',
+    filtro: 'FullyQualifiedName~ArranqueTests',
+  },
+  {
+    id: 'splash-version-con-commit', suite: 'app', desc: 'la versión del splash muestra el hash del commit',
+    archivo: 'src/VideoCut.App/Arranque.cs', buscar: "var v = productVersion.Split('+')[0].Trim();", poner: 'var v = productVersion.Trim();',
+    filtro: 'FullyQualifiedName~ArranqueTests',
+  },
   {
     id: 'sin-argumento', suite: 'humo', desc: 'ignora el video pasado por línea de comandos',
     archivo: 'src/VideoCut.App/Program.cs', buscar: 'InitialFile = args.Length > 0', poner: 'InitialFile = args.Length > 99',

@@ -169,6 +169,70 @@ function matar(p) {
   if (p && p.exitCode === null) spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
 }
 
+// ---- splash: las ventanas de la app ----------------------------------------------
+
+/**
+ * Vigía de ventanas (diagnostico/humo/ventanas.ps1): desde CDP no se ven las
+ * ventanas de WinForms. Se arranca ANTES de lanzar la app (compilar su parte de
+ * Windows tarda) y después se le pasa el PID; junta, cada 100 ms, los tamaños
+ * de las ventanas visibles de ESE proceso (sin títulos ni otros programas).
+ */
+async function vigiaDeVentanas(segundos = 40) {
+  const ps = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(raiz, 'diagnostico', 'humo', 'ventanas.ps1'), '-Segundos', String(segundos)],
+    { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+  const muestras = [];
+  let resto = '';
+  let avisarListo;
+  const listo = new Promise(r => { avisarListo = r; });
+  ps.stdout.on('data', d => {
+    resto += d;
+    for (let i; (i = resto.indexOf('\n')) >= 0;) {
+      const linea = resto.slice(0, i).trim();
+      resto = resto.slice(i + 1);
+      if (linea === 'listo') { avisarListo(true); continue; }
+      if (!linea) continue;
+      const [ms, lista = ''] = linea.split(' ');
+      muestras.push({ ms: Number(ms), ventanas: lista ? lista.split(';').map(s => { const [w, h] = s.split('x').map(Number); return { w, h }; }) : [] });
+    }
+  });
+  const arranco = await Promise.race([listo, esperar(30000).then(() => false)]);
+  return {
+    arranco,
+    muestras,
+    seguir(pid) { ps.stdin.write(`${pid}\n`); },
+    terminar() { matar(ps); },
+    /** Los cambios de estado, para el detalle de una falla. */
+    resumen() {
+      const partes = [];
+      let antes = null;
+      for (const m of muestras) {
+        const ahora = m.ventanas.map(v => `${v.w}x${v.h}`).join('+') || '-';
+        if (ahora !== antes) partes.push(`${m.ms}ms ${ahora}`);
+        antes = ahora;
+      }
+      return partes.join(' | ');
+    },
+  };
+}
+
+// El splash mide 480×260 (1,85:1, a cualquier escala de pantalla); la ventana
+// principal, 1184×761 más el borde (≈1,5:1).
+const esSplash = v => v.w / v.h > 1.75 && v.w / v.h < 1.95;
+
+/** Espera el fundido de salida y revisa que el splash apareció y se fue. */
+async function revisarSplash(vigia, cuando) {
+  ok(vigia.arranco, `splash (${cuando}): el vigía de ventanas arrancó`);
+  if (!vigia.arranco) return;
+  const fin = Date.now() + 3000;
+  const soloLaPrincipal = () => {
+    const ultimas = vigia.muestras.slice(-3);
+    return ultimas.length === 3 && ultimas.every(m => m.ventanas.length === 1 && !m.ventanas.some(esSplash));
+  };
+  while (Date.now() < fin && !soloLaPrincipal()) await esperar(100);
+  ok(vigia.muestras.some(m => m.ventanas.some(esSplash)), `splash (${cuando}): aparece al arrancar`, vigia.resumen());
+  ok(soloLaPrincipal(), `splash (${cuando}): con el editor listo queda solo la ventana principal`, vigia.resumen());
+}
+
 const verVideo = `(() => { const v = document.getElementById('video'); return { rs: v.readyState, t: v.currentTime, d: v.duration, err: v.error && v.error.code }; })()`;
 
 // ---- entrada real por CDP (E2.2) -------------------------------------------------
@@ -439,17 +503,23 @@ if (!fs.existsSync(exe)) {
 const archivos = generarMuestras();
 escribir('Muestras en ' + muestras);
 const procesos = [];
+const vigias = [];
 
 try {
   // 1) Sin argumentos: pantalla vacía, después arrastrar los videos.
   {
     const puerto = await puertoLibre();
     const salida = path.join(muestras, 'exportado.mp4');
+    const vigia = await vigiaDeVentanas();
+    vigias.push(vigia);
     const app = lanzar(puerto, [], { VIDEOCUT_SALIDA_PRUEBA: salida });
     procesos.push(app);
+    vigia.seguir(app.pid);
     const { cdp, evaluar, cerrar } = await conectar(puerto);
 
     ok(await hasta(evaluar, `document.body.dataset.estado === 'vacio'`), 'arranca vacía');
+    await revisarSplash(vigia, 'sin argumento');
+    vigia.terminar();
     escribir('captura: ' + await captura(cdp, 'vacia', 'light'));
     escribir('captura: ' + await captura(cdp, 'vacia', 'dark'));
 
@@ -571,10 +641,18 @@ try {
   // 2) Con el video como argumento ("Abrir con…").
   {
     const puerto = await puertoLibre();
+    const vigia = await vigiaDeVentanas();
+    vigias.push(vigia);
     const app = lanzar(puerto, [archivos.mkv]);
     procesos.push(app);
+    vigia.seguir(app.pid);
     const { evaluar, cerrar } = await conectar(puerto);
     ok(await hasta(evaluar, `document.getElementById('nombre').textContent === 'muestra.mkv'`), 'línea de comandos: abre el video');
+    // La carpeta del video se mapea antes de la primera navegación: abrirlo no recarga.
+    ok(await evaluar(`performance.getEntriesByType('navigation')[0].type`) === 'navigate', 'línea de comandos: abre sin recargar la página',
+      await evaluar(`performance.getEntriesByType('navigation')[0].type`));
+    await revisarSplash(vigia, 'línea de comandos');
+    vigia.terminar();
     ok(await hasta(evaluar, `document.body.dataset.keyframes === '5'`), 'línea de comandos: lee los keyframes');
     cerrar();
     matar(app);
@@ -599,6 +677,7 @@ try {
 } catch (ex) {
   ok(false, 'el recorrido se cortó', ex.message);
 } finally {
+  for (const v of vigias) v.terminar();
   for (const p of procesos) matar(p);
   // La limpieza no decide el resultado: con carga, WebView2 tarda en soltar su
   // carpeta (EPERM, medido el 29/11/2026). Si no se puede, queda avisado y la

@@ -16,6 +16,12 @@ static class Program
         var settings = AppSettings.Load(AppSettings.DefaultPath);
         Theming.ApplyNative(settings.Theme);
 
+        // El splash se ve desde el principio; lo cierra MainForm cuando el editor está listo.
+        var splash = new SplashForm();
+        splash.AplicarTema(Application.IsDarkModeEnabled);
+        splash.MostrarEtapa(EtapaArranque.Ffmpeg);
+        splash.Show();
+
         FfmpegTools tools;
         try
         {
@@ -23,6 +29,7 @@ static class Program
         }
         catch (FileNotFoundException ex)
         {
+            splash.Close();
             MessageBox.Show(ex.Message, "VideoCut", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
@@ -33,6 +40,7 @@ static class Program
             Settings = settings,
             SettingsPath = AppSettings.DefaultPath,
             InitialFile = args.Length > 0 && File.Exists(args[0]) ? Path.GetFullPath(args[0]) : null,
+            Splash = splash,
         };
         Application.Run(form);
     }

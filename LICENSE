@@ -1,0 +1,21 @@
+VideoCut
+Copyright (c) 2026 Fabian Alaniz Developers-Soft. Todos los derechos reservados.
+
+Este software y su código fuente son propiedad de Fabian Alaniz Developers-Soft.
+Que el código esté a la vista en este repositorio no otorga ninguna licencia.
+Sin autorización previa y por escrito del titular, no se permite copiar,
+modificar, distribuir, sublicenciar ni vender este software, ni obras derivadas
+de él, en todo o en parte.
+
+EL SOFTWARE SE ENTREGA "TAL CUAL", SIN GARANTÍAS DE NINGÚN TIPO, EXPRESAS O
+IMPLÍCITAS. EN NINGÚN CASO EL TITULAR SERÁ RESPONSABLE POR DAÑOS O RECLAMOS
+DERIVADOS DEL USO DEL SOFTWARE.
+
+-------------------------------------------------------------------------------
+Componentes de terceros
+
+VideoCut usa FFmpeg (https://ffmpeg.org), build "essentials" de gyan.dev,
+como programa aparte (ffmpeg.exe y ffprobe.exe). FFmpeg NO está cubierto por
+esta licencia: se distribuye bajo la licencia GPL, cuyo texto acompaña a sus
+ejecutables (ffmpeg\LICENSE.txt). El código fuente de FFmpeg está disponible en
+https://ffmpeg.org/download.html.

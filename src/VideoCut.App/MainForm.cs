@@ -17,6 +17,8 @@ public partial class MainForm : Form
     internal string SettingsPath { get; init; } = AppSettings.DefaultPath;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal string? InitialFile { get; init; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal SplashForm? Splash { get; init; }
 
     private MediaProbe? probe;
     private CancellationTokenSource? loadCts;
@@ -63,6 +65,13 @@ public partial class MainForm : Form
         MarkTheme(Settings.Theme);
         pendingOpen = InitialFile;
 
+        // El splash queda encima de esta ventana (y se va con ella si se cierra).
+        if (Splash is { IsDisposed: false } splash)
+        {
+            splash.Owner = this;
+            splash.MostrarEtapa(EtapaArranque.Reproductor);
+        }
+
         try
         {
             var dataFolder = Path.Combine(AppSettings.DefaultFolder, "WebView2");
@@ -71,6 +80,7 @@ public partial class MainForm : Form
         }
         catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or InvalidOperationException)
         {
+            if (Splash is { IsDisposed: false }) Splash.Close();
             MessageBox.Show(
                 "No se pudo iniciar el visor (WebView2). Instalá «Microsoft Edge WebView2 Runtime» y volvé a abrir VideoCut.\n\n" + ex.Message,
                 "VideoCut", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -93,7 +103,37 @@ public partial class MainForm : Form
         core.SetVirtualHostNameToFolderMapping(Bridge.PreviewHost, previewFolder, CoreWebView2HostResourceAccessKind.Allow);
         core.WebMessageReceived += Core_WebMessageReceived;
         core.NavigationStarting += Core_NavigationStarting;
+        // Video de la línea de comandos: su carpeta se mapea ya, antes de la primera
+        // navegación, así abrirlo no recarga la página (con el splash a la vista).
+        if (InitialFile is { } inicial && Path.GetDirectoryName(inicial) is { } carpeta)
+        {
+            core.SetVirtualHostNameToFolderMapping(Bridge.MediaHost, carpeta, CoreWebView2HostResourceAccessKind.Allow);
+            mappedFolder = carpeta;
+        }
+        if (Splash is { IsDisposed: false }) Splash.MostrarEtapa(EtapaArranque.Editor);
         core.Navigate($"https://{Bridge.AppHost}/index.html");
+    }
+
+    /// <summary>
+    /// El editor está listo. Sin video pendiente, el arranque terminó. Con un
+    /// video (de la línea de comandos), el splash espera a que se mande al
+    /// editor: lo cierra OpenAsync (los keyframes siguen en segundo plano).
+    /// </summary>
+    private void TerminarArranque(string? abrir)
+    {
+        if (abrir is null)
+        {
+            CerrarSplash();
+            return;
+        }
+        if (Splash is { IsDisposed: false, Cerrando: false } splash)
+            splash.MostrarEtapa(EtapaArranque.Abriendo, Path.GetFileName(abrir));
+        _ = OpenAsync(abrir);
+    }
+
+    private void CerrarSplash()
+    {
+        if (Splash is { IsDisposed: false, Cerrando: false } splash) splash.Cerrar();
     }
 
     private static bool DevToolsRequested() =>
@@ -122,11 +162,9 @@ public partial class MainForm : Form
             case ReadyMessage:
                 pageReady = true;
                 while (outbox.Count > 0) Post(outbox.Dequeue());
-                if (pendingOpen is { } path)
-                {
-                    pendingOpen = null;
-                    _ = OpenAsync(path);
-                }
+                var abrir = pendingOpen;
+                pendingOpen = null;
+                TerminarArranque(abrir);
                 break;
 
             case OpenRequestMessage:
@@ -212,6 +250,7 @@ public partial class MainForm : Form
         catch (OperationCanceledException) { return; }
         catch (FfmpegException ex)
         {
+            CerrarSplash();
             ShowError($"No se pudo abrir «{name}»: {ex.Message}");
             return;
         }
@@ -219,6 +258,7 @@ public partial class MainForm : Form
         if (cts.IsCancellationRequested) return;
         if (info.MainVideo is null)
         {
+            CerrarSplash();
             ShowError($"«{name}» no tiene una pista de video.");
             return;
         }
@@ -241,6 +281,7 @@ public partial class MainForm : Form
         UpdateExportMenu();
         Text = $"{name} — VideoCut";
         Send(Bridge.ToMessage(info, Bridge.MediaUrl(path, DateTime.UtcNow.Ticks), new FileInfo(path).Length));
+        CerrarSplash();
         SetStatus($"{name} · leyendo keyframes…");
         Send(new KeyframesMessage("loading", []));
 

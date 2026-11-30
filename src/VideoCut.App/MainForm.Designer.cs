@@ -19,6 +19,7 @@ namespace VideoCut.App
 
         private void InitializeComponent()
         {
+            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MainForm));
             menuPrincipal = new MenuStrip();
             menuArchivo = new ToolStripMenuItem();
             menuAbrir = new ToolStripMenuItem();
@@ -153,6 +154,7 @@ namespace VideoCut.App
             Controls.Add(webView);
             Controls.Add(barraEstado);
             Controls.Add(menuPrincipal);
+            Icon = (Icon)resources.GetObject("$this.Icon");
             MainMenuStrip = menuPrincipal;
             MinimumSize = new Size(800, 560);
             Name = "MainForm";

@@ -2,6 +2,43 @@
 
 Qué está hecho y qué se aprendió. El plan está en `PLAN.md`.
 
+## 30/11/2026 — README, licencia, ícono y splash
+
+**Hecho:**
+
+- `README.md` (qué hace, lo que hay que saber del corte por keyframe, atajos, compilar, pruebas,
+  limitaciones) y `LICENSE`: licencia propia, todos los derechos reservados. FFmpeg conserva su GPL
+  (su texto viaja junto a los ejecutables).
+- **Ícono** dibujado en SVG (`src/VideoCut.App/Recursos/videocut.svg`, y `videocut-chico.svg` para
+  16–24 px, sin los detalles que se empastan). `tools/generar-icono.ps1` lo dibuja con Edge headless
+  y arma `videocut.ico` (16, 20, 24, 32, 40, 48, 64, 128 y 256 px, PNG dentro del .ico),
+  `videocut-256.png` y las entradas de `MainForm.resx` y `SplashForm.resx` (formato del diseñador).
+  `ApplicationIcon` en el csproj.
+- **Splash** (`SplashForm` + `Designer.cs`, `BarraAnimada`, `Arranque.cs`): muestra el paso real del
+  arranque (ffmpeg → reproductor → editor → "Abriendo <video>…"), una barra con el tramo naranja
+  que va y viene, y entra y sale con fundido. Se cierra con el primer `ready` del editor, o cuando
+  el video de la línea de comandos se mandó al editor (los keyframes siguen después); si nada de
+  eso llega, solo a los 20 s. No le saca el foco a la ventana. Sigue el tema.
+- El video de la línea de comandos ya no recarga la página: su carpeta se mapea antes de la
+  primera navegación (con el splash a la vista se veía la recarga).
+- Pruebas: App `ArranqueTests`; humo con un vigía de ventanas (`diagnostico/humo/ventanas.ps1`:
+  tamaños de las ventanas visibles del PID de la app, sin títulos) que ve aparecer e irse el splash,
+  y "abre sin recargar la página". Mutaciones: `splash-no-se-cierra`, `splash-sin-mostrar`,
+  `arranque-recarga-carpeta`, `splash-etapa-equivocada`, `splash-version-con-commit`.
+  Verificación: App 59, web 19, humo 90; mutaciones E2 59/59, testigo 8 corridas sin fallas.
+  Capturas del splash en los dos temas: `diagnostico/humo/captura-splash.ps1`.
+
+**Aprendido:**
+
+- **Edge headless escribe la captura y a veces no termina**, y sus procesos se desprenden del padre
+  (`taskkill /T` no los alcanza): quedaron 22 procesos de las pruebas. El generador espera la
+  captura completa y cierra solo los Edge de su perfil temporal (por la línea de comandos), en
+  varias pasadas: los cerrados tardan más de 10 s en desaparecer de la lista.
+- `System.Drawing.Icon` no devuelve la entrada de 256 px de un .ico (la de tamaño "0"): da la de
+  128. El Explorador y la barra de tareas sí la usan.
+- Desde CDP no se ven las ventanas de WinForms: el humo necesita su propio vigía. Se arranca antes
+  que la app (compilar su parte de Windows tarda) y recibe el PID después.
+
 ## 29/11/2026 — E3.0b: el corte arranca en el keyframe que informa
 
 **Hecho:** `LosslessCutter` ya no arranca con `-ss`. Usa el demuxer `concat` con `inpoint` = keyframe

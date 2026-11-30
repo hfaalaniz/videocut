@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    Ícono de VideoCut para 16–24 px: lo mismo que videocut.svg, sin la ranura
+    del corte ni las marcas (a ese tamaño se empastan), con formas más gruesas.
+  -->
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" rx="52" fill="url(#fondo)"/>
+  <path d="M80 36 L204 106 L80 176 Z" fill="#FFFFFF"/>
+  <rect x="32" y="196" width="192" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.35"/>
+  <rect x="76" y="196" width="112" height="28" rx="14" fill="#F97316"/>
+</svg>

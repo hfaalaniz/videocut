@@ -9,6 +9,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>VideoCut</AssemblyName>
     <RootNamespace>VideoCut.App</RootNamespace>
+    <!-- Ícono del .exe (Explorador, barra de tareas). Lo arma tools\generar-icono.ps1 desde los SVG. -->
+    <ApplicationIcon>Recursos\videocut.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
