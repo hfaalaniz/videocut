@@ -117,6 +117,11 @@ export const mutaciones = [
     poner: 'irA(pasoCuadro(ahora(), estado.fps, dir, estado.duracion));',
   },
   {
+    // E3.0b: en el MKV de las pruebas Core son 21 ms (no se ve); el MP4 corrido 3 s del humo sí.
+    id: 'arranque-sin-inicio-archivo', suite: 'humo', desc: 'el corte ignora el inicio del archivo (inpoint/outpoint corridos)',
+    archivo: 'src/VideoCut.Core/LosslessCutter.cs', buscar: 'var fileStart = source.StartTimeSeconds;', poner: 'var fileStart = 0.0;',
+  },
+  {
     id: 'sin-argumento', suite: 'humo', desc: 'ignora el video pasado por línea de comandos',
     archivo: 'src/VideoCut.App/Program.cs', buscar: 'InitialFile = args.Length > 0', poner: 'InitialFile = args.Length > 99',
   },

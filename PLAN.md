@@ -81,12 +81,17 @@ Cada etapa = commit (y push cuando haya remoto).
     Se elige por los números; si ninguna sostiene la sincronía, se consulta.
     **Elegida A0d:** pedazos + `concat -auto_convert 0` + `duration` por pedazo
     (fin de su video y audio). B se descarta (50–72 ms de desincronía).
-  - [ ] **E3.0b — Arreglo: el corte del MKV arranca un GOP antes** (hallado en
+  - [x] **E3.0b — Arreglo: el corte del MKV arranca un GOP antes** (30/11/2026: concat +
+    inpoint, con el original como segunda entrada por metadatos y capítulos; hallado en
     la E3.0, `diagnostico/medir-ss-mkv.ps1`): con B-frames, un inicio en el
     keyframe o hasta ~100–130 ms después corta desde el keyframe anterior, y
     `ActualStart` informa el pedido. Prueba nueva que hoy falla; medir a) `-ss`
     un poco después del keyframe y b) `concat` + `inpoint`, y elegir por los
     números; mutación que deshace el arreglo.
+  - [ ] **E3.0c — El MPEG-TS no se corta bien** (hallado en la E3.0b,
+    `diagnostico/medir-arranque.ps1`): con cualquier forma, también la de
+    antes, salen cortes sin video o desde el keyframe siguiente. Diagnóstico
+    propio antes de tocar nada.
   - [ ] **E3.1 — Motor:** unir varios tramos del mismo video con la forma
     elegida (A0d); progreso único, cancelación sin temporales, temporal y renombre;
     validación (ordenados, sin solaparse); real inicio/fin por tramo. Prueba

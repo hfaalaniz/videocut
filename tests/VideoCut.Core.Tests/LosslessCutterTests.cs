@@ -184,6 +184,53 @@ public sealed class LosslessCutterTests(Muestras m)
         Assert.InRange(cortado.Count, 120, 123);
     }
 
+    /// <summary>
+    /// En un MKV con B-frames, un inicio en el keyframe (o hasta ~100–130 ms
+    /// después) cortaba desde el keyframe ANTERIOR, mientras ActualStart
+    /// informaba el pedido (diagnostico/medir-ss-mkv.ps1). El corte tiene que
+    /// arrancar en el keyframe que informa, sin perder la sincronía.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.05)]
+    [InlineData(0.10)]
+    [InlineData(0.5)]
+    public async Task Mkv_ArrancaEnElKeyframeQueInforma(double despues)
+    {
+        var (_, kf) = await Leer(m.Mkv);
+        var salida = m.Salida($"corte-arranque-mkv-{despues}.mkv");
+        var inicio = kf[2] + despues;
+
+        var r = await cutter.CutAsync(new CutRequest(m.Mkv, salida, inicio, inicio + 1.5), kf);
+
+        Assert.Equal(kf[2], r.ActualStart, 6);
+        var original = await m.Paquetes(m.Mkv, "v:0");
+        var cortado = await m.Paquetes(salida, "v:0");
+        // 30 cuadros/s: el keyframe de "4 s" (4,021 en este MKV) es el paquete 120.
+        Assert.Equal(120, PosicionContigua(original, cortado));
+        var video = await Corrimiento(m.Mkv, salida, "v:0");
+        var audio = await Corrimiento(m.Mkv, salida, "a:0");
+        Assert.True(Math.Abs(video - audio) <= 1024.0 / 48000, $"Desincronía = {video - audio:0.000000} s");
+    }
+
+    /// <summary>
+    /// El corte pasa la ruta del original en una lista de concat: una comilla
+    /// simple mal escapada, o un acento mal codificado, y ffmpeg no lo encuentra.
+    /// </summary>
+    [Fact]
+    public async Task RutaConComillaYAcento_SeCortaIgual()
+    {
+        var origen = m.Salida("o'brien año.mp4");
+        File.Copy(m.Mp4, origen, overwrite: true);
+        var (_, kf) = await Leer(origen);
+        var salida = m.Salida("o'brien año_corte.mp4");
+
+        var r = await cutter.CutAsync(new CutRequest(origen, salida, 4.7, 8.0), kf);
+
+        Assert.Equal(4.0, r.ActualStart, 3);
+        Assert.Equal(120, PosicionContigua(await m.Paquetes(m.Mp4, "v:0"), await m.Paquetes(salida, "v:0")));
+    }
+
     [Fact]
     public async Task Mkv_ConservaSubtitulosCapitulosYTituloDePista()
     {
@@ -250,16 +297,22 @@ public sealed class LosslessCutterTests(Muestras m)
         Assert.Empty(Directory.GetFiles(m.Carpeta, "corte-cancelado*"));
     }
 
+    /// <summary>
+    /// ffmpeg falla cuando ya empezó a escribir: el MKV (con subtítulos SRT) se
+    /// lee bien, pero MP4 no acepta esos subtítulos y el muxer se corta al armar
+    /// el archivo. Antes se usaba un origen falso; desde la E3.0b el motor lee
+    /// el original con ffprobe antes de cortar, y eso fallaba primero sin que
+    /// ffmpeg llegara a escribir (la mutación sin-temporal pasaba).
+    /// </summary>
     [Fact]
     public async Task SiFfmpegFalla_NoPisaLaSalidaExistenteNiDejaTemporales()
     {
-        var falso = m.Salida("origen-roto.mp4");
-        await File.WriteAllTextAsync(falso, "esto no es un video");
+        var (_, kf) = await Leer(m.Mkv);
         var salida = m.Salida("salida-previa.mp4");
         await File.WriteAllTextAsync(salida, "contenido previo");
 
         var ex = await Assert.ThrowsAsync<FfmpegException>(
-            () => cutter.CutAsync(new CutRequest(falso, salida, 0, 5), []));
+            () => cutter.CutAsync(new CutRequest(m.Mkv, salida, 0, 5), kf));
 
         Assert.False(string.IsNullOrWhiteSpace(ex.StdErr));
         Assert.Equal("contenido previo", await File.ReadAllTextAsync(salida));

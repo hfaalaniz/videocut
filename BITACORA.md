@@ -2,6 +2,46 @@
 
 Qué está hecho y qué se aprendió. El plan está en `PLAN.md`.
 
+## 29/11/2026 — E3.0b: el corte arranca en el keyframe que informa
+
+**Hecho:** `LosslessCutter` ya no arranca con `-ss`. Usa el demuxer `concat` con `inpoint` = keyframe
+(+0,5 ms, por el redondeo de los keyframes) y `outpoint` = fin pedido, ambos en tiempo absoluto
+(el motor lee el inicio del archivo con `MediaProbe`), con `-auto_convert 0`. El original entra
+otra vez como segunda entrada (`-ss`/`-to`) solo por los metadatos y los capítulos. La lista va
+junto al temporal (`*.videocut-tmp.ffconcat`), en UTF-8 sin BOM, con la ruta entre comillas
+simples (`'` → `'\''`), y se borra siempre. Sin keyframes (solo audio), el corte cae en la marca y
+`ActualStart` también (antes informaba 0 y el archivo arrancaba en la marca).
+
+Pruebas: `Mkv_ArrancaEnElKeyframeQueInforma` (en el keyframe, +0,05, +0,10 y +0,5 s; las tres
+primeras fallaban con el paquete 60 en vez del 120) y `RutaConComillaYAcento_SeCortaIgual`.
+Mutaciones nuevas: `inpoint-antes-del-keyframe`, `concat-auto-convert`, `lista-sin-escapar-comilla`,
+`lista-en-ansi` (E1) y `arranque-sin-inicio-archivo` (E2, humo: el MP4 corrido 3 s).
+`sin-metadatos`, `sin-capitulos` y `sin-temporal` apuntan al código nuevo. Verificación: Core 68,
+App 50, web 19, humo 83; mutaciones E1 22/22 y E2 54/54, testigo sin fallas.
+
+- **Una prueba que pasaba sin controlar nada:** `SiFfmpegFalla_NoPisaLaSalidaExistenteNiDejaTemporales`
+  usaba un origen falso. Con la lectura previa del original (ffprobe), fallaba ahí y ffmpeg nunca
+  llegaba a escribir: la mutación `sin-temporal` pasó. Ahora corta el MKV (subtítulos SRT) a `.mp4`:
+  se lee bien y ffmpeg falla al armar el archivo, que es el caso a proteger. Lo mostraron las
+  mutaciones, no la suite (que seguía en verde).
+
+**Aprendido** (`diagnostico/medir-arranque.ps1`, log `diagnostico/logs/medir-arranque.txt`):
+
+| Muestra | `-ss` (antes) | `-ss` = keyframe + 0,15/0,20 | concat + inpoint |
+|---|---|---|---|
+| MKV con B-frames | 1 GOP antes en el keyframe, +0,05 y +0,10 | bien | bien |
+| MKV, GOP de 4 cuadros, B-frames | 1 GOP antes **siempre** | bien | bien |
+| MP4 / MKV sin B-frames, GOP de 4 | bien | **keyframe siguiente** (corta el principio) | bien |
+
+- "Keyframe + delta" depende de que ffmpeg retroceda la búsqueda; donde no retrocede (MP4, o sin
+  B-frames) y el GOP es corto, cae en el keyframe siguiente. Se sospechaba y se midió antes de
+  descartarlo.
+- `concat` sola pierde los capítulos y el título; con el original como segunda entrada
+  (`-map_metadata 1 -map_chapters 1` y `-ss`/`-to`) quedan, y los capítulos se corren desde el
+  keyframe real (con `-ss` = marca quedaban corridos 0,05–0,10 s).
+- **El MPEG-TS no se corta bien con ninguna forma, tampoco con la de antes:** cortes sin video o
+  desde el keyframe siguiente. Es otra cosa (la búsqueda en TS, sin índice). Queda en la E3.0c.
+
 ## 29/11/2026 — E3.0: cómo unir tramos sin recodificar
 
 Medido con `diagnostico/medir-e3.ps1` (log `diagnostico/logs/medir-e3.txt`) sobre las muestras de
