@@ -214,8 +214,78 @@ public sealed class LosslessCutterTests(Muestras m)
     }
 
     /// <summary>
-    /// El corte pasa la ruta del original en una lista de concat: una comilla
-    /// simple mal escapada, o un acento mal codificado, y ffmpeg no lo encuentra.
+    /// En un MPEG-TS con B-frames, ffmpeg recorta por DTS y el keyframe tiene
+    /// su DTS 67 ms antes que su pts: salían cortes sin video o desde el
+    /// keyframe siguiente (diagnostico/medir-ts.ps1). Desde el primer keyframe,
+    /// su DTS cae antes del 0 del archivo y un recorte en 0 lo descartaba.
+    /// </summary>
+    [Theory]
+    [InlineData(2, 0.0)]
+    [InlineData(2, 0.05)]
+    [InlineData(2, 0.10)]
+    [InlineData(2, 0.5)]
+    [InlineData(0, 0.0)]
+    public async Task Ts_ArrancaEnElKeyframeQueInforma(int keyframe, double despues)
+    {
+        var (_, kf) = await Leer(m.Ts);
+        var salida = m.Salida($"corte-arranque-ts-{keyframe}-{despues}.ts");
+        var inicio = kf[keyframe] + despues;
+        var fin = inicio + 1.5;
+
+        var r = await cutter.CutAsync(new CutRequest(m.Ts, salida, inicio, fin), kf);
+
+        Assert.Equal(kf[keyframe], r.ActualStart, 6);
+        var original = await m.Paquetes(m.Ts, "v:0");
+        var cortado = await m.Paquetes(salida, "v:0");
+        // 30 cuadros/s y un keyframe cada 2 s: el keyframe N es el paquete 60·N.
+        Assert.Equal(60 * keyframe, PosicionContigua(original, cortado));
+        // Todos los cuadros del keyframe al fin, y hasta 3 más (B-frames).
+        var minimo = (int)Math.Round((fin - kf[keyframe]) / Cuadro);
+        Assert.InRange(cortado.Count, minimo, minimo + 3);
+        var video = await Corrimiento(m.Ts, salida, "v:0");
+        var audio = await Corrimiento(m.Ts, salida, "a:0");
+        Assert.True(Math.Abs(video - audio) <= 1024.0 / 48000, $"Desincronía = {video - audio:0.000000} s");
+    }
+
+    /// <summary>
+    /// El MPEG-PS (.mpg, MPEG-2 + MP2) tampoco tiene índice y fallaba igual que
+    /// el TS, con errores al decodificar (diagnostico/medir-ts.ps1).
+    /// </summary>
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.05)]
+    [InlineData(0.10)]
+    public async Task Mpg_ArrancaEnElKeyframe(double despues)
+    {
+        var (info, kf) = await Leer(m.Mpg);
+        var salida = m.Salida($"corte-arranque-mpg-{despues}.mpg");
+        var k = kf.First(t => t >= 2.0);
+        var inicio = k + despues;
+        var fin = inicio + 1.5;
+
+        var r = await cutter.CutAsync(new CutRequest(m.Mpg, salida, inicio, fin), kf);
+
+        Assert.Equal(k, r.ActualStart, 6);
+        var original = await m.Paquetes(m.Mpg, "v:0");
+        var cortado = await m.Paquetes(salida, "v:0");
+        // El paquete del keyframe en el original (Paquetes da tiempos absolutos).
+        var esperado = original.FindIndex(p => Math.Abs(p.Pts - (k + info.StartTimeSeconds)) < 0.001);
+        Assert.True(esperado >= 0, "No se encontró el keyframe en el original.");
+        Assert.Equal(esperado, PosicionContigua(original, cortado));
+        var minimo = (int)Math.Round((fin - k) * 25);
+        Assert.InRange(cortado.Count, minimo, minimo + 3);
+        var video = await Corrimiento(m.Mpg, salida, "v:0");
+        var audio = await Corrimiento(m.Mpg, salida, "a:0");
+        Assert.True(Math.Abs(video - audio) <= 1152.0 / 48000, $"Desincronía = {video - audio:0.000000} s");
+        var dec = await ProcessRunner.RunAsync(m.Tools.FfmpegPath,
+            ["-hide_banner", "-nostdin", "-v", "error", "-i", salida, "-f", "null", "-"], null, CancellationToken.None);
+        Assert.True(string.IsNullOrWhiteSpace(dec.StdErr), "Errores al decodificar:\n" + dec.StdErr);
+    }
+
+    /// <summary>
+    /// Una comilla simple o un acento en la ruta del original no tienen que
+    /// romper el corte (desde la E3.0b hasta la E3.0c la ruta iba en una lista
+    /// de concat, con su propio escape).
     /// </summary>
     [Fact]
     public async Task RutaConComillaYAcento_SeCortaIgual()

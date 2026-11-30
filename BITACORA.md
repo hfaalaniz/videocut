@@ -2,6 +2,56 @@
 
 Qué está hecho y qué se aprendió. El plan está en `PLAN.md`.
 
+## 30/11/2026 — E3.0c: el TS y el MPG se cortan en el keyframe
+
+**Hecho:** `LosslessCutter` corta con **XD** en todos los formatos, en un solo camino: búsqueda
+gruesa de entrada (`-ss` = keyframe − 3 s) y recorte fino de salida en el **DTS** del keyframe
+(−0,5 ms), con `-to` = fin − búsqueda gruesa; metadatos y capítulos de la misma entrada
+(`-map_metadata 0 -map_chapters 0`). Se fueron la lista de concat y la segunda entrada de la
+E3.0b. `MediaProbe.GetKeyframeDtsAsync` lee el DTS con ffprobe en ±1 s alrededor del keyframe
+(sin DTS, como algunos MKV, usa el pts). Si el recorte fino cae en 0 o antes (cortar desde el
+primer keyframe), no se pone: su DTS es negativo y un recorte en 0 lo descartaba (el TS salía
+con 0 cuadros). La lista de keyframes que pasa la app no cambió.
+
+Pruebas: muestra TS nueva (H.264 con B-frames + AAC), `Ts_ArrancaEnElKeyframeQueInforma` (en el
+keyframe, +0,05, +0,10, +0,5 y desde el primero) y `Mpg_ArrancaEnElKeyframe` (+ sin errores al
+decodificar). Las 8 fallaban antes del cambio (TS sin video; MPG en el paquete 72 en vez del 60).
+Mutaciones: fuera `inpoint-antes-del-keyframe`, `concat-auto-convert`, `lista-sin-escapar-comilla`
+y `lista-en-ansi`; nuevas `recorte-en-pts`, `recorte-despues-del-dts`, `busqueda-gruesa-pasada`,
+`fin-sin-correr`, `primer-keyframe-recortado` y `dts-sin-inicio-archivo`; `sin-metadatos`,
+`sin-capitulos` y `arranque-sin-inicio-archivo` (E2) apuntan al código nuevo.
+`RutaConComillaYAcento_SeCortaIgual` queda como prueba general de rutas.
+Humo: el MP4 corrido 3 s también cuenta los paquetes de video del exportado (≥ 60).
+Verificación: Core 76, App 59, web 19, humo 91; mutaciones E1 24/24 (testigo 2 corridas sin
+fallas) y E2 59/59 (58 en la corrida completa, testigo 8 sin fallas, y
+`arranque-sin-inicio-archivo` después del refuerzo del humo, testigo sin fallas).
+
+- **El humo no veía un corte con 2 cuadros de video:** `arranque-sin-inicio-archivo` pasó en la
+  primera corrida. El panel decía «dura 0,167», pero el humo medía la duración del archivo, que el
+  audio sostiene (2,06 s). Medir el tramo de video con ±0,15 s tampoco servía: el corte sano da
+  2,23 s por los cuadros de más del final. Contar los paquetes separa bien: 62 sano, 2 roto.
+
+**Aprendido** (`diagnostico/medir-ts.ps1`, log `diagnostico/logs/medir-ts.txt`):
+
+| Formato | Antes (concat + inpoint) | XD |
+|---|---|---|
+| TS con B-frames, M2TS | sin video, o un GOP tarde | bien en los 5 desplazamientos |
+| MPG (MPEG-2) | sin video, 16 errores al decodificar | bien, 0 errores |
+| TS sin B-frames, MKV, MP4 | bien | bien |
+
+- **Con copia, ffmpeg recorta por DTS, no por pts.** Con B-frames el DTS del keyframe cae
+  67–100 ms antes que su pts, y un recorte en el pts lo deja afuera: se descarta todo hasta el
+  keyframe siguiente. Cortar sin buscar (desde el principio del archivo) falla igual: no era la
+  búsqueda sin índice, como se sospechaba primero.
+- MKV y MP4 zafaban con concat + inpoint porque buscan por índice. concat con inpoint en el DTS
+  sirve en TS pero rompe MKV/MP4 (busca el keyframe anterior) y en MPG deja errores.
+- Con XD la sincronía queda en 0,0–0,3 ms en todos los casos, y el audio antes del primer cuadro
+  baja de 74–80 ms a 31–53 ms. Los capítulos quedan alineados con el video (en el MKV, el capítulo
+  C a 3,000 s del keyframe en la salida, igual que en el original).
+- **`framemd5` agrega los datos laterales del paquete en el TS** (`S=1, 1, <md5>`, el mismo en
+  todos): `Muestras.Paquetes` tomaba las dos últimas columnas como tamaño y md5 y en el TS
+  comparaba solo el dato lateral. Ahora lee las columnas por posición.
+
 ## 30/11/2026 — README, licencia, ícono y splash
 
 **Hecho:**

@@ -31,6 +31,12 @@ public sealed class Muestras : IAsyncLifetime
     /// <summary>MPEG-2 1280×720 a 25 cps, 6 s, con audio MP2: Chromium no lo reproduce.</summary>
     public string Mpg => Path.Combine(Carpeta, "muestra.mpg");
 
+    /// <summary>
+    /// MPEG-TS: H.264 con B-frames + AAC. Sin índice, y el DTS del keyframe
+    /// cae 67 ms antes que su pts (E3.0c). El archivo arranca en ~1,4 s.
+    /// </summary>
+    public string Ts => Path.Combine(Carpeta, "muestra.ts");
+
     public static readonly double[] KeyframesEsperados = [0, 2, 4, 6, 8];
 
     public async Task InitializeAsync()
@@ -93,6 +99,15 @@ public sealed class Muestras : IAsyncLifetime
             "-c:v", "mpeg2video", "-q:v", "5", "-c:a", "mp2",
             Mpg,
         ]);
+
+        await Ffmpeg(
+        [
+            "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=10",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=10",
+            .. video,
+            "-c:a", "aac", "-b:a", "64k",
+            Ts,
+        ]);
     }
 
     public Task DisposeAsync()
@@ -134,10 +149,12 @@ public sealed class Muestras : IAsyncLifetime
                 continue;
             }
             if (l.Length == 0 || l.StartsWith('#')) continue;
-            // stream, dts, pts, duration, size, md5
+            // stream, dts, pts, duration, size, md5 y, en TS, los datos laterales
+            // del paquete ("S=1, 1, <md5 del dato>", el mismo en todos): por eso
+            // las columnas van por posición y no desde el final.
             var c = l.Split(',', StringSplitOptions.TrimEntries);
             var pts = long.Parse(c[2], CultureInfo.InvariantCulture) * tb;
-            lista.Add(new Paquete(pts, c[^2] + ":" + c[^1]));
+            lista.Add(new Paquete(pts, c[4] + ":" + c[5]));
         }
         if (tb == 0) throw new InvalidOperationException("framemd5 no informó la base de tiempo.");
         return lista;

@@ -57,6 +57,47 @@ public sealed class MediaProbe(FfmpegTools tools)
     }
 
     /// <summary>
+    /// DTS del keyframe que se muestra en <paramref name="keyframe"/> (segundos
+    /// relativos al inicio del archivo, como los da <see cref="GetKeyframesAsync"/>),
+    /// también relativo. Con B-frames cae antes que el pts. Lee solo los
+    /// paquetes de ±1 s alrededor. Si el paquete no trae DTS (algunos MKV) o no
+    /// aparece, devuelve el mismo <paramref name="keyframe"/>.
+    /// </summary>
+    public async Task<double> GetKeyframeDtsAsync(MediaInfo info, double keyframe, CancellationToken ct = default)
+    {
+        if (info.MainVideo is not { } video) return keyframe;
+
+        var abs = keyframe + info.StartTimeSeconds;
+        var r = await ProcessRunner.RunAsync(tools.FfprobePath,
+        [
+            "-v", "error",
+            "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
+            "-read_intervals", $"{Sec(Math.Max(0, abs - 1))}%{Sec(abs + 1)}",
+            "-show_entries", "packet=pts_time,dts_time,flags",
+            "-of", "csv=p=0",
+            info.Path,
+        ], null, ct).ConfigureAwait(false);
+
+        if (r.ExitCode != 0)
+            throw new FfmpegException($"No se pudo leer el keyframe: {FirstLine(r.StdErr)}", r.StdErr);
+
+        foreach (var raw in r.StdOut.Split('\n'))
+        {
+            var parts = raw.Trim().Split(',');
+            if (parts.Length < 3 || !parts[2].Contains('K') ||
+                !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var pts) ||
+                Math.Abs(Math.Round(pts - info.StartTimeSeconds, 6) - keyframe) > 0.0005)
+                continue;
+            return double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var dts)
+                ? Math.Round(dts - info.StartTimeSeconds, 6)
+                : keyframe;
+        }
+        return keyframe;
+    }
+
+    private static string Sec(double s) => s.ToString("0.######", CultureInfo.InvariantCulture);
+
+    /// <summary>
     /// Cuánto tiempo se ve video en el archivo: desde el primer cuadro hasta el
     /// final del último (su pts + su duración), en segundos. Lee solo los
     /// paquetes. Null si no hay pista de video o no trae tiempos.

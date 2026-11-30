@@ -98,8 +98,6 @@ idénticos bit a bit.
 
 ## Limitaciones conocidas
 
-- **MPEG-TS:** el corte de archivos `.ts` todavía no es confiable (puede salir sin video o
-  arrancar en el keyframe siguiente). Está en estudio.
 - No recorta, no cambia la resolución ni la velocidad, ni agrega texto: todo eso obliga a
   recodificar y queda fuera de la versión 1.
 

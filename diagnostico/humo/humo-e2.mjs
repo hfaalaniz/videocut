@@ -431,6 +431,14 @@ function ffprobeDuracion(archivo) {
   return r.status === 0 ? Number(String(r.stdout).trim()) : NaN;
 }
 
+// Cuántos paquetes de video tiene el archivo. La duración del archivo no alcanza: el
+// audio la sostiene aunque el video quede con 2 cuadros (E3.0c).
+function ffprobePaquetesVideo(archivo) {
+  const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
+  const r = spawnSync(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', archivo]);
+  return r.status === 0 ? Number(String(r.stdout).trim()) : NaN;
+}
+
 const panel = `(() => { const p = document.getElementById('exportacion'); return { visible: !p.hidden, estado: p.dataset.estado || '',
   titulo: document.getElementById('exportacionTitulo').textContent, detalle: document.getElementById('exportacionDetalle').textContent }; })()`;
 
@@ -611,6 +619,9 @@ try {
       JSON.stringify(await evaluar(panel)));
     const durCorrido = ffprobeDuracion(salida);
     ok(Math.abs(durCorrido - 2.0) < 0.15, 'E2.4: MP4 corrido: el archivo dura lo marcado (≈2 s), no 3 s corrido', String(durCorrido));
+    // 2 s a 30 cps: los 60 cuadros del tramo (y unos pocos más por los B-frames).
+    const cuadrosCorrido = ffprobePaquetesVideo(salida);
+    ok(cuadrosCorrido >= 60, 'E3.0c: MP4 corrido: el video exportado tiene todos los cuadros del tramo (≥ 60)', String(cuadrosCorrido));
     await evaluar(`document.getElementById('botonCerrarExportacion').click()`);
 
     // MPG (MPEG-2) de OTRA carpeta: recarga la página. Chromium no lo

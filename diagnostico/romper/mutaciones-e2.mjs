@@ -118,8 +118,10 @@ export const mutaciones = [
   },
   {
     // E3.0b: en el MKV de las pruebas Core son 21 ms (no se ve); el MP4 corrido 3 s del humo sí.
-    id: 'arranque-sin-inicio-archivo', suite: 'humo', desc: 'el corte ignora el inicio del archivo (inpoint/outpoint corridos)',
-    archivo: 'src/VideoCut.Core/LosslessCutter.cs', buscar: 'var fileStart = source.StartTimeSeconds;', poner: 'var fileStart = 0.0;',
+    // E3.0c: desde que los tiempos de ffmpeg van relativos, el inicio del archivo solo lo usa la
+    // lectura del DTS del keyframe (el TS de Core también la detecta: dts-sin-inicio-archivo, E1).
+    id: 'arranque-sin-inicio-archivo', suite: 'humo', desc: 'el corte ignora el inicio del archivo (DTS del keyframe leído en otro lado)',
+    archivo: 'src/VideoCut.Core/MediaProbe.cs', buscar: 'var abs = keyframe + info.StartTimeSeconds;', poner: 'var abs = keyframe;',
   },
   // ---- splash (30/11/2026) ----
   {

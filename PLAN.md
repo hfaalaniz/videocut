@@ -88,10 +88,12 @@ Cada etapa = commit (y push cuando haya remoto).
     `ActualStart` informa el pedido. Prueba nueva que hoy falla; medir a) `-ss`
     un poco después del keyframe y b) `concat` + `inpoint`, y elegir por los
     números; mutación que deshace el arreglo.
-  - [ ] **E3.0c — El MPEG-TS no se corta bien** (hallado en la E3.0b,
-    `diagnostico/medir-arranque.ps1`): con cualquier forma, también la de
-    antes, salen cortes sin video o desde el keyframe siguiente. Diagnóstico
-    propio antes de tocar nada.
+  - [x] **E3.0c — El MPEG-TS no se corta bien** (hallado en la E3.0b,
+    `diagnostico/medir-arranque.ps1`; aprobado y hecho el 30/11/2026): ffmpeg recorta por
+    DTS, no por pts, y con B-frames el DTS del keyframe cae antes (`diagnostico/medir-ts.ps1`).
+    Elegida **XD** para todos los formatos: búsqueda gruesa 3 s antes del keyframe y recorte
+    fino de salida en su DTS (−0,5 ms), sin recorte si ese punto cae en 0 o antes (primer
+    keyframe). Reemplaza el concat + inpoint de la E3.0b.
   - [ ] **E3.1 — Motor:** unir varios tramos del mismo video con la forma
     elegida (A0d); progreso único, cancelación sin temporales, temporal y renombre;
     validación (ordenados, sin solaparse); real inicio/fin por tramo. Prueba
