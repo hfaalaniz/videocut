@@ -34,6 +34,14 @@
     </section>
 
     <div class="soltar" id="soltar" aria-hidden="true"><p>Soltá el video para abrirlo</p></div>
+
+    <div class="preparando" id="preparando" hidden>
+      <p id="preparandoTexto">Preparando la vista previa…</p>
+      <progress id="preparandoProgreso" max="1" value="0"></progress>
+      <p class="preparando-nota">El visor no lee este formato: se arma una copia liviana solo para mirar. Mientras tanto ya podés marcar el tramo.</p>
+    </div>
+
+    <p class="etiqueta-vista" id="etiquetaVista" hidden title="El visor no lee este formato: se muestra una copia liviana. El corte se hace siempre sobre el archivo original, sin perder calidad.">Vista previa · se exporta desde el original</p>
   </main>
 
   <div class="aviso" id="aviso" role="alert" hidden></div>

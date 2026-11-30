@@ -18,7 +18,19 @@ namespace VideoCut.App;
 [JsonDerivedType(typeof(ErrorMessage), "error")]
 [JsonDerivedType(typeof(ExportStatusMessage), "exportStatus")]
 [JsonDerivedType(typeof(RequestExportMessage), "requestExport")]
+[JsonDerivedType(typeof(PreviewMessage), "preview")]
 public abstract record HostMessage;
+
+/// <summary>
+/// Vista previa para formatos que el reproductor no lee: "preparing" (con
+/// Progress), "ready" (con Url y TimeOffset de la copia) o "error" (con Message).
+/// </summary>
+public sealed record PreviewMessage(
+    string State,
+    double Progress = 0,
+    string? Url = null,
+    double TimeOffset = 0,
+    string? Message = null) : HostMessage;
 
 /// <summary>
 /// Estado de una exportación: "running" (con Progress 0..1), "done" (con el
@@ -51,7 +63,11 @@ public sealed record MediaMessage(
     int? Height,
     double? Fps,
     int? Rotation,
-    IReadOnlyList<StreamView> Streams) : HostMessage;
+    IReadOnlyList<StreamView> Streams,
+    // Tiempo del reproductor = tiempo de la app (ffmpeg, relativo al inicio del
+    // archivo) + TimeOffset. Para el original es el inicio del archivo
+    // (Chromium usa los tiempos absolutos; medido el 29/11/2026).
+    double TimeOffset) : HostMessage;
 
 public sealed record StreamView(int Index, string Kind, string Description);
 
@@ -100,6 +116,15 @@ public static class Bridge
     /// <summary>Host virtual donde se sirve la carpeta del video abierto.</summary>
     public const string MediaHost = "media.videocut";
 
+    /// <summary>
+    /// Host virtual de las copias de vista previa. Su carpeta es fija, así que se
+    /// mapea al arrancar (antes de navegar) y no hace falta recargar la página.
+    /// </summary>
+    public const string PreviewHost = "vistas.videocut";
+
+    public static string PreviewUrl(string path, long version) =>
+        $"https://{PreviewHost}/{Uri.EscapeDataString(System.IO.Path.GetFileName(path))}?v={version}";
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -138,7 +163,8 @@ public static class Bridge
             v?.Height,
             v?.FrameRate is { } f ? Math.Round(f, 3) : null,
             v?.Rotation,
-            info.Streams.Select(Describe).ToList());
+            info.Streams.Select(Describe).ToList(),
+            info.StartTimeSeconds);
     }
 
     private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-AR");

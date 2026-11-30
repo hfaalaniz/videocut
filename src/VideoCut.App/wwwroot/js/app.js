@@ -27,7 +27,17 @@ const estado = {
   bucle: false,
   keyframesListos: false,
   exportando: false,
+  // Tiempo del reproductor = tiempo de la app + offset. La app (marcas,
+  // keyframes, exportación) usa siempre los tiempos de ffmpeg; solo se
+  // convierte al hablar con el <video>. Lo manda C#: el inicio del archivo
+  // para el original, el desfase medido para la vista previa.
+  offset: 0,
+  vistaPrevia: false,
 };
+
+/** Tiempo de la app ahora (lo que muestra el reproductor, convertido). */
+const ahora = () => video.currentTime - estado.offset;
+const alReproductor = t => t + estado.offset;
 
 const real = () => corteReal(estado.marcas, estado.keyframes);
 
@@ -37,10 +47,11 @@ window.__videocut = {
     ...estado,
     marcas: { ...estado.marcas },
     real: real(),
-    actual: video.currentTime,
+    actual: ahora(),
     pausado: video.paused,
     vista: { ...linea.vista },
   }),
+  irA: t => irA(t),
 };
 
 const linea = new LineaDeTiempo($('linea'), {
@@ -75,6 +86,10 @@ const manejadores = {
 
     estado.duracion = m.duration;
     estado.fps = m.fps || 30;
+    estado.offset = m.timeOffset || 0;
+    estado.vistaPrevia = false;
+    mostrarPreparando(null);
+    $('etiquetaVista').hidden = true;
     estado.keyframes = [];
     estado.keyframesListos = false;
     if (!estado.exportando) $('exportacion').hidden = true;
@@ -115,7 +130,34 @@ const manejadores = {
   exportStatus(m) {
     mostrarExportacion(m);
   },
+
+  /** Vista previa para formatos que el reproductor no lee (las marcas no se tocan). */
+  preview(m) {
+    if (m.state === 'preparing') {
+      ocultarAviso();
+      mostrarPreparando(m.progress);
+    } else if (m.state === 'ready') {
+      mostrarPreparando(null);
+      estado.offset = m.timeOffset || 0;
+      estado.vistaPrevia = true;
+      $('etiquetaVista').hidden = false;
+      video.src = m.url;
+      video.load();
+    } else {
+      mostrarPreparando(null);
+      mostrarAviso(m.message || 'No se pudo preparar la vista previa.');
+    }
+  },
 };
+
+function mostrarPreparando(progreso) {
+  const capa = $('preparando');
+  capa.hidden = progreso === null;
+  if (progreso !== null) {
+    $('preparandoTexto').textContent = 'Preparando la vista previa… ' + Math.round(progreso * 100) + ' %';
+    $('preparandoProgreso').value = progreso;
+  }
+}
 
 function promedio(times) {
   if (times.length < 2) return '';
@@ -132,10 +174,12 @@ if (host) {
 
 // ---- reproductor -------------------------------------------------------------
 
+/** Ir a un tiempo de la app (se convierte al del reproductor). */
 function irA(t) {
   if (!(estado.duracion > 0)) return;
-  video.currentTime = Math.min(Math.max(t, 0), estado.duracion);
-  mostrarTiempo(video.currentTime);
+  const destino = Math.min(Math.max(t, 0), estado.duracion);
+  video.currentTime = Math.max(0, alReproductor(destino));
+  mostrarTiempo(destino);
 }
 
 function alternarPlay() {
@@ -152,7 +196,8 @@ function mostrarTiempo(t) {
 
 // Mientras reproduce, cada cuadro mostrado actualiza el cabezal y controla el bucle.
 function alCuadro(_ahora, meta) {
-  const t = meta && typeof meta.mediaTime === 'number' ? meta.mediaTime : video.currentTime;
+  // mediaTime es el tiempo del cuadro en el reproductor: se pasa al de la app.
+  const t = meta && typeof meta.mediaTime === 'number' ? meta.mediaTime - estado.offset : ahora();
   controlarBucle(t);
   mostrarTiempo(t);
   if (!video.paused) video.requestVideoFrameCallback(alCuadro);
@@ -162,16 +207,30 @@ video.addEventListener('play', () => {
   $('botonPlay').textContent = '⏸';
   video.requestVideoFrameCallback(alCuadro);
 });
-video.addEventListener('pause', () => { $('botonPlay').textContent = '▶'; mostrarTiempo(video.currentTime); });
-video.addEventListener('seeked', () => mostrarTiempo(video.currentTime));
-video.addEventListener('timeupdate', () => { if (video.paused) mostrarTiempo(video.currentTime); });
+video.addEventListener('pause', () => { $('botonPlay').textContent = '▶'; mostrarTiempo(ahora()); });
+video.addEventListener('seeked', () => mostrarTiempo(ahora()));
+video.addEventListener('timeupdate', () => { if (video.paused) mostrarTiempo(ahora()); });
 video.addEventListener('click', alternarPlay);
+
+// El reproductor no puede con el original: C# prepara una vista previa.
+// Si la que falla es la vista previa, ya no hay más que hacer: se avisa.
+function noSePuedeVer(code, message) {
+  if (estado.vistaPrevia) {
+    mostrarAviso('El visor tampoco pudo reproducir la vista previa. Igual se puede marcar y exportar con los campos de tiempo.');
+    return;
+  }
+  send({ type: 'videoError', code, message });
+}
 
 video.addEventListener('error', () => {
   const err = video.error;
   if (!err || !video.src) return;
-  mostrarAviso('El visor no puede reproducir este archivo. La vista previa para estos formatos llega en una próxima versión.');
-  send({ type: 'videoError', code: err.code, message: err.message || null });
+  noSePuedeVer(err.code, err.message || null);
+});
+
+// Algunos códecs no dan error: se oye el audio pero no hay imagen.
+video.addEventListener('loadeddata', () => {
+  if (video.videoWidth === 0) noSePuedeVer(0, 'sin imagen');
 });
 
 // ---- tramo -------------------------------------------------------------------
@@ -246,8 +305,8 @@ function cablearCampo(id, aplicar) {
 cablearCampo('campoInicio', t => ponerMarcas(marcarInicio(estado.marcas, t, estado.duracion)));
 cablearCampo('campoFin', t => ponerMarcas(marcarFin(estado.marcas, t, estado.duracion)));
 
-function marcarInicioAqui() { ponerMarcas(marcarInicio(estado.marcas, video.currentTime, estado.duracion)); }
-function marcarFinAqui() { ponerMarcas(marcarFin(estado.marcas, video.currentTime, estado.duracion)); }
+function marcarInicioAqui() { ponerMarcas(marcarInicio(estado.marcas, ahora(), estado.duracion)); }
+function marcarFinAqui() { ponerMarcas(marcarFin(estado.marcas, ahora(), estado.duracion)); }
 
 // ---- bucle -------------------------------------------------------------------
 
@@ -262,7 +321,7 @@ function alternarBucle() {
   ponerBucle(!estado.bucle);
   if (estado.bucle) {
     const r = real();
-    if (video.currentTime < r.inicio - 0.01 || video.currentTime >= r.fin) irA(r.inicio);
+    if (ahora() < r.inicio - 0.01 || ahora() >= r.fin) irA(r.inicio);
     video.play().catch(() => {});
   }
 }
@@ -361,15 +420,18 @@ $('botonCerrarExportacion').addEventListener('click', () => { $('exportacion').h
 
 function cuadro(dir) {
   video.pause();
-  irA(pasoCuadro(video.currentTime, estado.fps, dir, estado.duracion));
+  // Los cuadros caen en la grilla del reproductor (tiempos del archivo): el
+  // paso se calcula ahí y se vuelve al tiempo de la app.
+  const fin = Number.isFinite(video.duration) ? video.duration : alReproductor(estado.duracion);
+  irA(pasoCuadro(video.currentTime, estado.fps, dir, fin) - estado.offset);
 }
 
 function segundos(delta) {
-  irA(video.currentTime + delta);
+  irA(ahora() + delta);
 }
 
 function keyframe(dir) {
-  const t = video.currentTime;
+  const t = ahora();
   const k = dir < 0 ? keyframePrevio(estado.keyframes, t) : keyframeSiguiente(estado.keyframes, t);
   if (k !== null) irA(k);
 }

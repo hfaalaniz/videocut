@@ -16,11 +16,12 @@ public sealed class BridgeTests
     public void Media_UsaLosNombresQueLeeElJs()
     {
         var m = new MediaMessage("https://media.videocut/a.mp4?v=1", "a.mp4", @"C:\v\a.mp4", 1234, "mov,mp4",
-            10.5, 0, 1920, 1080, 29.97, 90, [new StreamView(0, "video", "h264")]);
+            10.5, 0, 1920, 1080, 29.97, 90, [new StreamView(0, "video", "h264")], -0.021);
 
         var j = Json(m);
         Assert.Equal("media", j.GetProperty("type").GetString());
-        foreach (var campo in new[] { "url", "name", "path", "sizeBytes", "format", "duration", "startTime", "width", "height", "fps", "rotation", "streams" })
+        Assert.Equal(-0.021, j.GetProperty("timeOffset").GetDouble());
+        foreach (var campo in new[] { "url", "name", "path", "sizeBytes", "format", "duration", "startTime", "width", "height", "fps", "rotation", "streams", "timeOffset" })
             Assert.True(j.TryGetProperty(campo, out _), $"Falta el campo «{campo}».");
         var s = j.GetProperty("streams")[0];
         Assert.Equal("video", s.GetProperty("kind").GetString());
@@ -129,5 +130,23 @@ public sealed class BridgeTests
         Assert.Equal(-0.021, m.StartTime);
         Assert.Equal(999, m.SizeBytes);
         Assert.Equal(3, m.Streams.Count);
+        // Chromium usa los tiempos absolutos: reproductor = app + inicio del archivo.
+        Assert.Equal(-0.021, m.TimeOffset);
     }
+
+    [Fact]
+    public void Preview_UsaLosNombresQueLeeElJs()
+    {
+        var j = Json(new PreviewMessage("ready", 1, "https://vistas.videocut/x.mp4?v=1", 0.012));
+        Assert.Equal("preview", j.GetProperty("type").GetString());
+        Assert.Equal("ready", j.GetProperty("state").GetString());
+        Assert.Equal(0.012, j.GetProperty("timeOffset").GetDouble());
+        foreach (var campo in new[] { "progress", "url", "message" })
+            Assert.True(j.TryGetProperty(campo, out _), $"Falta el campo «{campo}».");
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\x\AppData\Local\VideoCut\vistas\0a1b2c.mp4", "https://vistas.videocut/0a1b2c.mp4?v=7")]
+    public void PreviewUrl_UsaElHostDeLasVistas(string ruta, string esperado) =>
+        Assert.Equal(esperado, Bridge.PreviewUrl(ruta, 7));
 }

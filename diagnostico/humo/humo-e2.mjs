@@ -72,6 +72,10 @@ function generarMuestras() {
   };
   correr([...fuentes, ...video, '-c:a', 'aac', archivos.mp4]);
   correr([...fuentes, ...video, '-c:a', 'aac', archivos.mkv]);
+  // E2.4: archivo que empieza en ≈3 s (como las grabaciones de TV): el
+  // reproductor usa tiempos absolutos y la app relativos.
+  archivos.mas3 = path.join(muestras, 'corrido 3 s.mp4');
+  correr(['-i', archivos.mp4, '-c', 'copy', '-output_ts_offset', '3', archivos.mas3]);
   correr([...fuentes, '-c:v', 'mpeg2video', '-q:v', '4', '-c:a', 'mp2', archivos.mpg]);
   return archivos;
 }
@@ -336,6 +340,25 @@ async function recorridoE22(cdp, evaluar) {
   ok(s.vista.fin - s.vista.inicio < 9.9, 'E2.2: la rueda acerca la línea de tiempo', JSON.stringify(s.vista));
 }
 
+// ---- E2.4: el cuadro que se ve ----------------------------------------------------
+
+/**
+ * Va a un tiempo DE LA APP y devuelve el tiempo (en el reproductor) del cuadro
+ * que se muestra de verdad. Antes pasa por otro punto: si el cabezal ya está
+ * ahí, no se presenta ningún cuadro nuevo.
+ */
+async function cuadroMostrado(evaluar, rel) {
+  await evaluar(`window.__videocut.irA(${rel} > 1 ? 0.5 : 3)`);
+  await esperar(400);
+  return evaluar(`new Promise(res => {
+    const v = document.getElementById('video');
+    let listo = false;
+    v.requestVideoFrameCallback((n, meta) => { listo = true; res({ mediaTime: meta.mediaTime, offset: window.__videocut.estado().offset }); });
+    window.__videocut.irA(${rel});
+    setTimeout(() => { if (!listo) res(null); }, 5000);
+  })`);
+}
+
 // ---- E2.3: exportar -------------------------------------------------------------
 
 function ffprobeDuracion(archivo) {
@@ -470,17 +493,76 @@ try {
       setTimeout(() => res(null), 5000);
     })`);
     escribir('medición E2.4 — MKV (archivo empieza en -0,021 s): primer cuadro ' + JSON.stringify(cero));
+    // El keyframe "de 2 s" es 2,021 para la app (relativo) y 2,000 en el archivo.
+    let kf = (await evaluar(est)).keyframes;
+    ok(Math.abs(kf[1] - 2.021) < 0.001, 'E2.4: MKV: la app ve el keyframe en 2,021 (relativo)', String(kf[1]));
+    let c = await cuadroMostrado(evaluar, kf[1]);
+    ok(c && Math.abs(c.mediaTime - 2.0) < 0.002, 'E2.4: MKV: ir a 2,021 muestra el cuadro del keyframe (2,000 en el archivo)', JSON.stringify(c));
+    // Cuadro a cuadro con desfase: el paso va en la grilla del archivo. Si se
+    // calculara en tiempo de la app, → quedaría trabado en el mismo cuadro.
+    // void: evaluar espera promesas (awaitPromise). Sin void, esta evaluación
+    // esperaba los 4 s y la tecla llegaba cuando ya nadie escuchaba
+    // (medido con diagnostico/humo/medir-cuadro-mkv.mjs).
+    const proximoCuadro = `void (window.__cuadro = new Promise(res => {
+      document.getElementById('video').requestVideoFrameCallback((n, meta) => res(meta.mediaTime));
+      setTimeout(() => res(null), 4000);
+    }))`;
+    await evaluar(proximoCuadro);
+    await tecla(cdp, 'ArrowRight');
+    const adelante = await evaluar(`window.__cuadro`);
+    ok(adelante !== null && Math.abs(adelante - 2 - 1 / 30) < 0.002, 'E2.4: MKV: → desde el keyframe muestra el cuadro siguiente (2,033 en el archivo)', String(adelante));
+    await evaluar(proximoCuadro);
+    await tecla(cdp, 'ArrowLeft');
+    const atras = await evaluar(`window.__cuadro`);
+    ok(atras !== null && Math.abs(atras - 2.0) < 0.002, 'E2.4: MKV: ← vuelve al keyframe (2,000 en el archivo)', String(atras));
+
+    // MP4 que empieza en ≈3 s: sin el desfase quedaría todo 3 s corrido.
+    await soltar(cdp, archivos.mas3);
+    ok(await hasta(evaluar, `document.getElementById('nombre').textContent === ${JSON.stringify(path.basename(archivos.mas3))} && document.body.dataset.keyframes === '5'`),
+      'E2.4: abre el MP4 corrido 3 s');
+    ok(await hasta(evaluar, `document.getElementById('video').readyState >= 2`), 'E2.4: MP4 corrido: el reproductor carga');
+    kf = (await evaluar(est)).keyframes;
+    c = await cuadroMostrado(evaluar, kf[1]);
+    ok(c && Math.abs(c.mediaTime - 5.0) < 0.002, 'E2.4: MP4 corrido: ir al 2.º keyframe muestra ese cuadro (5,000 en el archivo)',
+      `keyframe ${kf[1]} → ${JSON.stringify(c)}`);
+    await evaluar(`document.getElementById('botonReiniciar').click()`);
+    await evaluar(`window.__videocut.irA(${kf[1]})`);
+    await esperar(300);
+    await tecla(cdp, 'i');
+    await evaluar(`window.__videocut.irA(${kf[2]})`);
+    await esperar(300);
+    await tecla(cdp, 'o');
+    fs.rmSync(salida, { force: true });
+    // El panel guarda el estado de la exportación anterior ("done"): se limpia
+    // para esperar el "done" de ESTA (si no, la espera se cumple al instante).
+    await evaluar(`document.getElementById('exportacion').dataset.estado = ''`);
+    await evaluar(`document.getElementById('botonExportar').click()`);
+    ok(await hasta(evaluar, `document.getElementById('exportacion').dataset.estado === 'done'`, 20000), 'E2.4: MP4 corrido: exporta el tramo entre dos keyframes',
+      JSON.stringify(await evaluar(panel)));
+    const durCorrido = ffprobeDuracion(salida);
+    ok(Math.abs(durCorrido - 2.0) < 0.15, 'E2.4: MP4 corrido: el archivo dura lo marcado (≈2 s), no 3 s corrido', String(durCorrido));
+    await evaluar(`document.getElementById('botonCerrarExportacion').click()`);
 
     // MPG (MPEG-2) de OTRA carpeta: recarga la página. Chromium no lo
     // reproduce → aviso, pero el archivo se abre.
     await soltar(cdp, archivos.mpg);
     ok(await hasta(evaluar, `document.getElementById('nombre').textContent === 'muestra.mpg'`), 'MPG arrastrado: se abre');
     ok(await evaluar(`window.__marca === undefined`), 'MPG de otra carpeta: la página se recargó');
-    ok(await hasta(evaluar, `!document.getElementById('aviso').hidden`), 'MPG: muestra el aviso de formato',
-      await evaluar(`document.getElementById('aviso').textContent`));
     ok(await hasta(evaluar, `document.body.dataset.keyframes !== ''`), 'MPG: lee los keyframes igual',
       await evaluar(`document.getElementById('keyframes').textContent`));
+    // E2.4: el visor no lee MPEG-2 → vista previa (en vez del aviso).
+    ok(await hasta(evaluar, `window.__videocut.estado().vistaPrevia && document.getElementById('video').readyState >= 2`, 60000),
+      'E2.4: MPG: se arma la vista previa y se reproduce', JSON.stringify(await evaluar(verVideo)));
+    ok(await evaluar(`!document.getElementById('etiquetaVista').hidden && document.getElementById('preparando').hidden`),
+      'E2.4: MPG: se ve la etiqueta de vista previa y no la capa de "preparando"');
+    ok(await evaluar(`document.getElementById('aviso').hidden`), 'E2.4: MPG: sin aviso de error',
+      await evaluar(`document.getElementById('aviso').textContent`));
+    const kfMpg = (await evaluar(est)).keyframes;
+    const cMpg = await cuadroMostrado(evaluar, kfMpg[2]);
+    ok(cMpg && Math.abs(cMpg.mediaTime - cMpg.offset - kfMpg[2]) < 0.002,
+      'E2.4: MPG: ir a un keyframe muestra ese cuadro en la vista previa (con el desfase medido)', `keyframe ${kfMpg[2]} → ${JSON.stringify(cMpg)}`);
     escribir('captura: ' + await captura(cdp, 'mpg', 'light'));
+    escribir('captura: ' + await captura(cdp, 'mpg', 'dark'));
 
     cerrar();
     matar(app);

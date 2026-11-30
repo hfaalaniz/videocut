@@ -42,7 +42,8 @@ Cada etapa = commit (y push cuando haya remoto).
   - Pruebas con videos de muestra que ffmpeg genera al vuelo. La prueba clave:
     los paquetes de video de la salida son **idénticos bit a bit** a un tramo
     continuo de los del original.
-- [ ] **E2 — Ventana y reproductor** (plan aprobado el 29/11/2026). C# mínimo
+- [x] **E2 — Ventana y reproductor** (plan aprobado el 29/11/2026; terminada el 29/11/2026:
+  App 50, web 19, humo 83, 53/53 mutaciones detectadas). C# mínimo
   (menú, WebView2, barra de estado, diálogos; todo en `MainForm.Designer.cs`);
   la edición en HTML (`wwwroot/`); mensajes JSON con clases fijas. El video se
   sirve como archivo local con un host virtual de WebView2.
@@ -60,7 +61,8 @@ Cada etapa = commit (y push cuando haya remoto).
   - [x] **E2.3 — Exportar el tramo** (29/11/2026; el aviso va dentro de la página): diálogo con `<original>_corte.<ext>`,
     progreso y cancelar, informe de ActualStart/ActualEnd, aviso previo si el
     inicio no cae en un keyframe.
-  - [ ] **E2.4 — Formatos que Chromium no lee y el 0 del reproductor:** copia
+  - [x] **E2.4 — Formatos que Chromium no lee y el 0 del reproductor** (29/11/2026; el
+    desfase de la copia se mide en cada una, no se alinea): copia
     liviana (H.264 540p, keyframe cada 0,5 s) en `%LOCALAPPDATA%\VideoCut\vistas`
     alineada al 0 del original; medir el 0 del `<video>` con el MKV de muestra.
   - Verificar qué toma como 0 el `<video>` en un archivo que no empieza en 0

@@ -31,7 +31,8 @@ export const mutaciones = [
   },
   {
     id: 'url-sin-escapar', suite: 'app', desc: 'el nombre del video no se escapa en la dirección',
-    archivo: bridge, buscar: '{Uri.EscapeDataString(System.IO.Path.GetFileName(path))}', poner: '{System.IO.Path.GetFileName(path)}',
+    // Con el host: PreviewUrl (E2.4) escapa igual, y el texto tiene que ser único.
+    archivo: bridge, buscar: '{MediaHost}/{Uri.EscapeDataString(System.IO.Path.GetFileName(path))}', poner: '{MediaHost}/{System.IO.Path.GetFileName(path)}',
     filtro: 'FullyQualifiedName~BridgeTests',
   },
   {
@@ -105,8 +106,15 @@ export const mutaciones = [
     archivo: appjs, buscar: "if (files && files.length > 0) send({ type: 'drop' }, files);", poner: '',
   },
   {
-    id: 'sin-aviso-formato', suite: 'humo', desc: 'no avisa cuando el visor no puede reproducir',
-    archivo: appjs, buscar: "mostrarAviso('El visor no puede reproducir este archivo.", poner: "(() => {})('El visor no puede reproducir este archivo.",
+    // E2.4 reemplazó el aviso por la vista previa: lo que se rompe ahora es el pedido.
+    id: 'sin-vista-previa', suite: 'humo', desc: 'cuando el visor no puede, no pide la vista previa',
+    archivo: appjs, buscar: "  send({ type: 'videoError', code, message });", poner: '',
+  },
+  {
+    // E2.4: con desfase (MKV en −0,021 s), el paso en tiempo de la app cae en el mismo cuadro.
+    id: 'cuadro-en-tiempo-app', suite: 'humo', desc: 'el paso de cuadro se calcula en tiempo de la app, no del reproductor',
+    archivo: appjs, buscar: 'irA(pasoCuadro(video.currentTime, estado.fps, dir, fin) - estado.offset);',
+    poner: 'irA(pasoCuadro(ahora(), estado.fps, dir, estado.duracion));',
   },
   {
     id: 'sin-argumento', suite: 'humo', desc: 'ignora el video pasado por línea de comandos',

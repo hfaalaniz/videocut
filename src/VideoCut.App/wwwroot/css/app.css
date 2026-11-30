@@ -183,6 +183,38 @@ body:not([data-estado="vacio"]) .vacio { display: none; }
 
 body.arrastrando .soltar { display: grid; }
 
+.preparando {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  color: #e7e9ed;
+  text-align: center;
+}
+
+.preparando[hidden] { display: none; }
+.preparando p { margin: 0; font-size: 15px; font-weight: 600; }
+.preparando progress { width: min(320px, 80vw); height: 8px; accent-color: #5b8ff0; }
+.preparando .preparando-nota { max-width: 420px; font-size: 12.5px; font-weight: 400; color: #9aa1ad; }
+
+.etiqueta-vista {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .65);
+  color: #ffd58a;
+  font-size: 12px;
+  pointer-events: auto;
+}
+
+.etiqueta-vista[hidden] { display: none; }
+
 /* ---- aviso ---- */
 
 .aviso {

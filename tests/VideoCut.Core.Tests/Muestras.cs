@@ -28,6 +28,9 @@ public sealed class Muestras : IAsyncLifetime
     /// <summary>El MP4 con rotación de 90° por metadato.</summary>
     public string Rotado => Path.Combine(Carpeta, "rotado.mp4");
 
+    /// <summary>MPEG-2 1280×720 a 25 cps, 6 s, con audio MP2: Chromium no lo reproduce.</summary>
+    public string Mpg => Path.Combine(Carpeta, "muestra.mpg");
+
     public static readonly double[] KeyframesEsperados = [0, 2, 4, 6, 8];
 
     public async Task InitializeAsync()
@@ -82,6 +85,14 @@ public sealed class Muestras : IAsyncLifetime
         ]);
 
         await Ffmpeg(["-display_rotation", "90", "-i", Mp4, "-map", "0", "-c", "copy", Rotado]);
+
+        await Ffmpeg(
+        [
+            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=6",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6",
+            "-c:v", "mpeg2video", "-q:v", "5", "-c:a", "mp2",
+            Mpg,
+        ]);
     }
 
     public Task DisposeAsync()

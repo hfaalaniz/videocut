@@ -31,6 +31,11 @@ public partial class MainForm : Form
     private string? mappedFolder;
     private readonly Queue<HostMessage> outbox = new();
 
+    // Vista previa: carpeta de copias (mapeada al arrancar) y la copia en curso.
+    private string previewFolder = "";
+    private CancellationTokenSource? previewCts;
+    private string? previewFor;
+
     // Exportación. Los keyframes son los del video abierto (null mientras se leen).
     private IReadOnlyList<double>? currentKeyframes;
     private CancellationTokenSource? exportCts;
@@ -82,6 +87,10 @@ public partial class MainForm : Form
 
         var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
         core.SetVirtualHostNameToFolderMapping(Bridge.AppHost, wwwroot, CoreWebView2HostResourceAccessKind.Deny);
+        // Antes de navegar: WebView2 aplica los mapeos en la navegación siguiente.
+        previewFolder = Path.Combine(AppSettings.DefaultFolder, "vistas");
+        Directory.CreateDirectory(previewFolder);
+        core.SetVirtualHostNameToFolderMapping(Bridge.PreviewHost, previewFolder, CoreWebView2HostResourceAccessKind.Allow);
         core.WebMessageReceived += Core_WebMessageReceived;
         core.NavigationStarting += Core_NavigationStarting;
         core.Navigate($"https://{Bridge.AppHost}/index.html");
@@ -101,6 +110,7 @@ public partial class MainForm : Form
     {
         loadCts?.Cancel();
         exportCts?.Cancel();
+        previewCts?.Cancel();
     }
 
     // ---- mensajes de la página -------------------------------------------------
@@ -129,8 +139,14 @@ public partial class MainForm : Form
                 break;
 
             case VideoErrorMessage err:
-                SetStatus($"El visor no puede reproducir este archivo (código {err.Code}). " +
-                          "La vista previa para estos formatos llega en una próxima versión.");
+                if (current is { } info && previewFor != info.Path)
+                {
+                    _ = PreviewAsync(info);
+                }
+                else
+                {
+                    SetStatus($"No se pudo reproducir la vista previa (código {err.Code}).");
+                }
                 break;
 
             case ExportRequestMessage req:
@@ -182,6 +198,8 @@ public partial class MainForm : Form
         }
 
         loadCts?.Cancel();
+        previewCts?.Cancel();
+        previewFor = null;
         var cts = loadCts = new CancellationTokenSource();
         var name = Path.GetFileName(path);
         SetStatus($"Leyendo {name}…");
@@ -240,6 +258,40 @@ public partial class MainForm : Form
         {
             Send(new KeyframesMessage("error", []));
             SetStatus($"{name} · no se pudieron leer los keyframes: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// El reproductor no puede mostrar el original: se hace (o se reutiliza) una
+    /// copia liviana solo para mirar. La exportación sigue saliendo del original.
+    /// </summary>
+    private async Task PreviewAsync(MediaInfo info)
+    {
+        previewCts?.Cancel();
+        var cts = previewCts = new CancellationTokenSource();
+        previewFor = info.Path;
+        var name = Path.GetFileName(info.Path);
+        SetStatus($"{name} · preparando la vista previa…");
+        Send(new PreviewMessage("preparing"));
+        var progress = new Progress<double>(p =>
+        {
+            if (!cts.IsCancellationRequested) Send(new PreviewMessage("preparing", p));
+        });
+
+        try
+        {
+            var r = await new PreviewProxy(Tools).CreateAsync(info, previewFolder, progress, cts.Token);
+            if (cts.IsCancellationRequested || current?.Path != info.Path) return;
+            PreviewProxy.Prune(previewFolder, inUse: r.Path);
+            Send(new PreviewMessage("ready", 1, Bridge.PreviewUrl(r.Path, DateTime.UtcNow.Ticks), r.TimeOffset));
+            SetStatus($"{name} · vista previa lista (se exporta desde el original)");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is FfmpegException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            if (current?.Path != info.Path) return;
+            Send(new PreviewMessage("error", Message: $"No se pudo preparar la vista previa: {ex.Message}"));
+            SetStatus($"{name} · sin vista previa: {ex.Message}");
         }
     }
 

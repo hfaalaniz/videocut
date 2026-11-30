@@ -2,6 +2,53 @@
 
 Qué está hecho y qué se aprendió. El plan está en `PLAN.md`.
 
+## 29/11/2026 — E2.4: vista previa y el 0 del reproductor
+
+**Hecho:**
+
+- `PreviewProxy` (Core): copia **solo para mirar** de lo que Chromium no lee (MPEG-2, etc.): H.264
+  a 540p como máximo, un keyframe cada 0,5 s, el primer audio en AAC. Va a
+  `%LOCALAPPDATA%\VideoCut\vistas` con un nombre que sale de la ruta, el tamaño y la fecha del
+  original (si el archivo cambia, se hace otra); se reutiliza y se guardan las 10 más recientes.
+  Temporal `*.videocut-tmp.mp4`, cancelación y error de ffmpeg sin dejar restos. Se exporta
+  siempre desde el original.
+- Ventana: si el `<video>` da error (o carga sin imagen), C# arma la vista previa con progreso
+  ("Preparando la vista previa… N %") y la página muestra la etiqueta de vista previa. Si falla
+  también la vista previa, un aviso: se puede marcar y exportar igual con los campos de tiempo.
+  El host `vistas.videocut` se mapea al arrancar (carpeta fija: no hace falta recargar).
+- **Escala de tiempo:** la app (marcas, keyframes, exportación) usa siempre los tiempos de ffmpeg,
+  relativos al inicio del archivo. El reproductor usa otros: `tiempo del reproductor = tiempo de
+  la app + TimeOffset`. C# manda el `TimeOffset` en `media` (el inicio del archivo) y en `preview`
+  (el desfase medido de la copia). El paso de cuadro se calcula en la grilla del reproductor.
+- Pruebas: Core 63 (`PreviewProxyTests`), App 50 (mensaje `preview` y `TimeOffset`), web 19, humo 83 (MKV que
+  arranca en −0,021 s, MP4 corrido 3 s —se marca y exporta bien—, MPG con vista previa).
+  Mutaciones nuevas: `sin-vista-previa` y `cuadro-en-tiempo-app` (la detectan justo las dos del
+  MKV: → queda en 2,000 y ← cae en 1,967). Mutaciones de la E2: **53/53, testigo 8 corridas sin
+  fallas** (14 min).
+- `url-sin-escapar` ahora busca con el host (`{MediaHost}/…`): `PreviewUrl` escapa con el mismo
+  texto y el corredor exige que aparezca una sola vez. `PreviewUrl` no tiene mutación: sus nombres
+  son siempre hexadecimales y la prueba no tiene un nombre que haya que escapar.
+
+**Aprendido:**
+
+- **El `<video>` de Chromium usa los tiempos absolutos del archivo**
+  (`diagnostico/humo/medir-cero.mjs`): en un MP4 que arranca en 2,978 s, `currentTime = 0` muestra
+  el cuadro 3,000 y `duration` es 10,022 (la duración, no el final). ffmpeg mide desde el inicio
+  del archivo. Sin el desfase, todo quedaría corrido (3 s en las grabaciones de TV).
+- **Al recodificar, ffmpeg corre los cuadros unos milisegundos** (`diagnostico/medir-proxy-cero.ps1`):
+  −10 ms en el MPG, +12 ms en el MKV, constante en todos los cuadros (variación < 1 ms).
+  `-copyts -start_at_zero` no lo evita. Por eso el desfase de la copia se mide en cada una.
+- **Un `Runtime.evaluate` con `awaitPromise: true` espera la promesa que devuelve la expresión.**
+  `window.__cuadro = new Promise(...)` devuelve la promesa: la evaluación que "solo registraba"
+  esperaba los 4 s del plazo y la tecla llegaba cuando ya nadie escuchaba. El humo daba `null` en
+  → y ← del MKV y parecía un problema del desfase; no lo era (fallaba igual con el MP4). Se
+  registra con `void (...)`. Lo midió `diagnostico/humo/medir-cuadro-mkv.mjs`, que primero cometió
+  el mismo error y llevó a una explicación falsa ("Chromium no avisa si el callback se pide en
+  otra evaluación"): un diagnóstico también puede estar mal medido.
+- La muestra `testsrc2` lleva impresos el tiempo y el número de cuadro: una captura de pantalla
+  dice qué cuadro se ve sin depender de los eventos. Las capturas por hash no sirven solas: a
+  veces `Page.captureScreenshot` todavía muestra el cuadro anterior.
+
 ## 29/11/2026 — E2.3: exportar el tramo
 
 **Hecho:**
