@@ -2,6 +2,44 @@
 
 Qué está hecho y qué se aprendió. El plan está en `PLAN.md`.
 
+## 29/11/2026 — E3.0: cómo unir tramos sin recodificar
+
+Medido con `diagnostico/medir-e3.ps1` (log `diagnostico/logs/medir-e3.txt`) sobre las muestras de
+`Muestras.cs` y un MP4 con audio que no se repite. Tres tramos por muestra: uno a mitad del GOP,
+uno justo en un keyframe y uno que cruza un keyframe.
+
+**Elegida A0d: cortar cada tramo a un temporal (como `LosslessCutter`) y unirlos con el demuxer
+`concat`, con `-auto_convert 0` y `duration` por pedazo.**
+
+| | A0d (pedazos + concat) | B (concat con inpoint/outpoint) |
+|---|---|---|
+| Sincronía por tramo | 0,0–0,7 ms (igual que un corte suelto) | 50–72 ms corrida |
+| Uniones | el video sostiene el cuadro 36–74 ms; audio continuo | cuadros encimados 66–100 ms |
+| Avisos de ffmpeg / errores al decodificar | 0 / 0 | 5–18 / 4–8 |
+
+**Aprendido:**
+
+- **`concat` reescribe por defecto los keyframes H.264 de MP4** (`auto_convert` pasa por
+  `h264_mp4toannexb`): 4 paquetes no eran idénticos al original, justo los keyframes. Con
+  `-auto_convert 0`, todos idénticos.
+- **Un subtítulo que se pasa del tramo alarga el pedazo** (ya visto en la E1) y `concat` arranca el
+  siguiente después: en el MKV quedó un hueco de 956 ms sin video ni audio. Con `duration` = fin del
+  video y del audio del pedazo, el hueco desaparece. El subtítulo se copia entero y se mete en el
+  tramo siguiente.
+- El cuadro sostenido en cada unión viene del audio que cada pedazo trae antes de su primer cuadro.
+  Sin recodificar no se evita; la sincronía no se pierde.
+- `concat` **descarta los capítulos** y **el título del archivo** (el MP4 pierde `title=Prueba`).
+  Idiomas y títulos de las pistas sí quedan.
+- ⚠ PowerShell no distingue mayúsculas en los nombres de variables: `$J` (lista) y `$j` (índice)
+  son la misma. El primer intento del diagnóstico falló por eso.
+- **Un error del corte que ya estaba (E1/E2.3)**, hallado porque un tramo del MKV arrancó en el
+  keyframe anterior. Medido aparte con `diagnostico/medir-ss-mkv.ps1`: en un MKV con B-frames, un
+  inicio en el keyframe o hasta 100–130 ms después corta desde el keyframe **anterior** (un GOP
+  entero de más), mientras `ActualStart` informa el pedido. Sin B-frames, o en MP4, arranca bien.
+  Ninguna prueba lo veía: la de arranque en el keyframe usa MP4. Probable causa (sin verificar en
+  el código de ffmpeg): en formatos que no buscan por pts, ffmpeg retrocede un poco la búsqueda
+  cuando hay B-frames. Se arregla en la E3.0b, antes de la E3.1.
+
 ## 29/11/2026 — E2.4: vista previa y el 0 del reproductor
 
 **Hecho:**

@@ -71,7 +71,45 @@ Cada etapa = commit (y push cuando haya remoto).
   - Avisar en la interfaz que sin recodificar el corte arranca en el keyframe
     y puede terminar unos cuadros después (`ActualStart` / `ActualEnd`).
 - [ ] **E3 — Tramos:** varios tramos en una lista, exportarlos por separado o
-  unidos, y renombrar la salida.
+  unidos, y renombrar la salida (plan aprobado el 29/11/2026). Riesgo principal:
+  cada pedazo copiado arranca con ~80 ms de audio antes del primer cuadro; al
+  unir, puede repetirse o correr la sincronía en cada unión. Se mide primero.
+  - [x] **E3.0 — Medir cómo unir** (`diagnostico/medir-e3.ps1`, 29/11/2026): A) cortar cada
+    tramo a un temporal y unir con el demuxer `concat`; B) `concat` sobre el
+    original con `inpoint`/`outpoint`. Medir sincronía en cada unión, duración
+    total, paquetes de video idénticos bit a bit, subtítulos y capítulos del MKV.
+    Se elige por los números; si ninguna sostiene la sincronía, se consulta.
+    **Elegida A0d:** pedazos + `concat -auto_convert 0` + `duration` por pedazo
+    (fin de su video y audio). B se descarta (50–72 ms de desincronía).
+  - [ ] **E3.0b — Arreglo: el corte del MKV arranca un GOP antes** (hallado en
+    la E3.0, `diagnostico/medir-ss-mkv.ps1`): con B-frames, un inicio en el
+    keyframe o hasta ~100–130 ms después corta desde el keyframe anterior, y
+    `ActualStart` informa el pedido. Prueba nueva que hoy falla; medir a) `-ss`
+    un poco después del keyframe y b) `concat` + `inpoint`, y elegir por los
+    números; mutación que deshace el arreglo.
+  - [ ] **E3.1 — Motor:** unir varios tramos del mismo video con la forma
+    elegida (A0d); progreso único, cancelación sin temporales, temporal y renombre;
+    validación (ordenados, sin solaparse); real inicio/fin por tramo. Prueba
+    clave: los paquetes de video del unido son exactamente los de cada tramo
+    seguidos; más sincronía en las uniones. Por separado = `LosslessCutter` por
+    tramo.
+  - [ ] **E3.2 — Lista de tramos en la página:** `js/tramos.js` puro (agregar,
+    borrar, seleccionar, reordenar, duración total, solapamiento contando el
+    keyframe real); panel con número, inicio, fin, duración, nombre editable y
+    ↑ ↓ ✕; clic carga el tramo en las marcas; "Agregar tramo"; la línea de
+    tiempo dibuja todos. Atajos: A agregar, Supr borrar, Alt+↑/↓ mover.
+  - [ ] **E3.3 — Exportar la lista y renombrar:** "Exportar por separado"
+    (un diálogo de carpeta; nombre de cada fila, por defecto
+    `<original>_tramo N.<ext>`, con ` (2)` si existe) y "Exportar unidos"
+    (`<original>_unido.<ext>`); progreso "tramo 2 de 4"; panel con cada archivo
+    y su inicio/fin reales; aviso dentro de la página si hay solapamiento. El
+    corte de un tramo de la E2.3 sigue igual.
+  - Decidido: orden cronológico, reordenable; al cancelar por separado quedan
+    los terminados (y se dice cuáles) y se borra el que estaba en curso; abrir
+    otro video con tramos pregunta antes; los capítulos del unido dependen de
+    lo que mida la E3.0 (si no se pueden encajar, se descartan y se anota).
+  - Cada parte: suites Core/App/web, humo y mutaciones con testigo
+    (`mutaciones-e3.mjs`); `Mp4_PaquetesIdenticosBitABit` sigue pasando.
 - [ ] **E4 — Pistas y contenedor:** elegir pistas de audio y subtítulos,
   silenciar, extraer audio (copia; MP3 opcional recodificando solo el audio),
   pasar de MP4 a MKV a MOV, y rotar 90/180° por metadato.
